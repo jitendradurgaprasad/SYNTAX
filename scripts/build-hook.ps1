@@ -13,11 +13,13 @@ if (-not (Test-Path $outDir)) {
 $outExe = Join-Path $outDir "syntax-hook.exe"
 $srcFile = Join-Path $PSScriptRoot "..\src\native\SyntaxHook.cs"
 
-$uiaClient = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\UIAutomationClient.dll"
-$uiaTypes  = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\UIAutomationTypes.dll"
+$uiaClient   = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\UIAutomationClient.dll"
+$uiaTypes    = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\UIAutomationTypes.dll"
+$windowsBase = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\WindowsBase.dll"
 
 & $csc /nologo /target:exe /optimize+ /out:$outExe `
     /r:System.Windows.Forms.dll `
+    /r:$windowsBase `
     /r:$uiaClient `
     /r:$uiaTypes `
     $srcFile

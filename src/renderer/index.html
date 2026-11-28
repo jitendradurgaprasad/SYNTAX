@@ -136,8 +136,9 @@
                   <option value="openrouter">OpenRouter</option>
                   <option value="openai">OpenAI / Custom</option>
                 </select>
-                <input id="newKeyModel" class="input" type="text" placeholder="Model (optional, e.g. gemini-2.5-flash)" />
+                <select id="newKeyModelSelect" class="select"></select>
               </div>
+              <input id="newKeyModelCustom" class="input" type="text" placeholder="Enter custom model ID" style="display:none;" />
               <input id="newKeyBaseUrl" class="input" type="text" placeholder="Custom Base URL (only for OpenAI-compatible endpoints)" style="display:none;" />
               <div>
                 <button id="addKeyBtn" class="btn btn-primary">Add API Key</button>
@@ -192,6 +193,7 @@
     </main>
   </div>
 
+  <div id="toast" class="toast"></div>
   <script src="app.js"></script>
 </body>
 </html>

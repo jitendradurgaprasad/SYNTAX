@@ -10,8 +10,66 @@ let currentView = 'chat';
 let activeChatId = null;
 let activeDocId = null;
 let isSendingChat = false;
+let editingKeyId = null;
+let toastTimer = null;
+
+const PROVIDER_MODELS = {
+  gemini: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-2.5-pro'],
+  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it'],
+  openrouter: [
+    'meta-llama/llama-3.3-70b-instruct:free',
+    'google/gemma-2-9b-it:free',
+    'deepseek/deepseek-chat-v3-0324:free'
+  ],
+  openai: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini']
+};
 
 const $ = (id) => document.getElementById(id);
+
+function showToast(msg, type = 'info') {
+  const el = $('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = `toast show ${type}`;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.classList.remove('show');
+  }, 4500);
+}
+
+function detectProviderClient(rawKey) {
+  const k = (rawKey || '').trim();
+  if (k.startsWith('AIza')) return 'gemini';
+  if (k.startsWith('gsk_')) return 'groq';
+  if (k.startsWith('sk-or-')) return 'openrouter';
+  if (k.startsWith('sk-')) return 'openai';
+  return 'gemini';
+}
+
+function populateModelSelect(selectEl, provider, currentModel = '') {
+  const resolved = provider === 'auto' ? detectProviderClient($('newKeyValue')?.value || '') : provider;
+  const models = PROVIDER_MODELS[resolved] || PROVIDER_MODELS.gemini;
+  selectEl.innerHTML = '';
+
+  for (const m of models) {
+    const opt = document.createElement('option');
+    opt.value = m;
+    opt.textContent = m;
+    selectEl.appendChild(opt);
+  }
+  const customOpt = document.createElement('option');
+  customOpt.value = '__custom__';
+  customOpt.textContent = 'Custom model…';
+  selectEl.appendChild(customOpt);
+
+  if (currentModel && models.includes(currentModel)) {
+    selectEl.value = currentModel;
+  } else if (currentModel) {
+    selectEl.value = '__custom__';
+  } else {
+    selectEl.value = models[0];
+  }
+}
 
 function setView(viewName) {
   currentView = viewName;
@@ -131,7 +189,7 @@ async function handleSendChat() {
     const res = await window.syntaxAPI.sendChatMessage({ chatId: activeChatId, message: text });
     activeChatId = res.chat.id;
   } catch (err) {
-    alert(err.message || 'Failed to get AI response.');
+    showToast(err.message || 'Failed to get AI response.', 'error');
   } finally {
     isSendingChat = false;
     $('sendChatBtn').disabled = false;
@@ -240,50 +298,137 @@ function renderKeys() {
   for (const k of appState.keys) {
     const row = document.createElement('div');
     row.className = 'key-row';
+    row.style.flexDirection = 'column';
+    row.style.alignItems = 'stretch';
     const badgeClass = k.status || 'ready';
+    const isEditing = editingKeyId === k.id;
+
     row.innerHTML = `
-      <div style="min-width:0; flex:1;">
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <strong></strong>
-          <span class="badge">${k.provider}</span>
-          <span class="badge ${badgeClass}">${badgeClass}</span>
-          <span class="muted">${k.model || ''}</span>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+        <div style="min-width:0; flex:1;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <strong class="key-label-text"></strong>
+            <span class="badge">${k.provider}</span>
+            <span class="badge ${badgeClass}">${badgeClass}</span>
+            <span class="muted">${k.model || ''}</span>
+          </div>
+          <div class="muted" style="margin-top:4px; font-size:12px;">
+            ${k.maskedKey} • Requests: ${k.requestsCount || 0} • Errors: ${k.errorCount || 0}
+            ${k.lastError ? `<span style="color:var(--danger);"> • ${k.lastError}</span>` : ''}
+          </div>
         </div>
-        <div class="muted" style="margin-top:4px; font-size:12px;">
-          ${k.maskedKey} • Requests: ${k.requestsCount || 0} • Errors: ${k.errorCount || 0}
-          ${k.lastError ? `<span style="color:var(--danger);"> • ${k.lastError}</span>` : ''}
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button class="btn btn-sm edit-key-btn">${isEditing ? 'Close' : 'Edit'}</button>
+          <button class="btn btn-sm test-key-btn">Test</button>
+          <button class="btn btn-sm toggle-key-btn">${k.enabled !== false ? 'Disable' : 'Enable'}</button>
+          <button class="btn btn-sm del-key-btn" style="color:var(--danger);">Delete</button>
         </div>
-      </div>
-      <div style="display:flex; gap:6px; align-items:center;">
-        <button class="btn btn-sm test-key-btn">Test</button>
-        <button class="btn btn-sm toggle-key-btn">${k.enabled !== false ? 'Disable' : 'Enable'}</button>
-        <button class="btn btn-sm del-key-btn" style="color:var(--danger);">Delete</button>
       </div>
     `;
-    row.querySelector('strong').textContent = k.label;
+    row.querySelector('.key-label-text').textContent = k.label;
+
+    row.querySelector('.edit-key-btn').addEventListener('click', () => {
+      editingKeyId = isEditing ? null : k.id;
+      renderKeys();
+    });
+
     row.querySelector('.test-key-btn').addEventListener('click', async (e) => {
       const btn = e.target;
       btn.textContent = 'Testing...';
       btn.disabled = true;
       try {
         await window.syntaxAPI.testApiKey(k.id);
-        btn.textContent = 'OK ✓';
+        showToast(`${k.label} is working!`, 'success');
       } catch (err) {
-        alert(`Key test failed: ${err.message}`);
-        btn.textContent = 'Failed';
+        showToast(`Key test failed: ${err.message}`, 'error');
       } finally {
-        setTimeout(() => {
-          btn.textContent = 'Test';
-          btn.disabled = false;
-        }, 1500);
+        btn.textContent = 'Test';
+        btn.disabled = false;
       }
     });
+
     row.querySelector('.toggle-key-btn').addEventListener('click', () => {
       window.syntaxAPI.updateApiKey(k.id, { enabled: k.enabled === false });
     });
+
     row.querySelector('.del-key-btn').addEventListener('click', () => {
+      if (editingKeyId === k.id) editingKeyId = null;
       window.syntaxAPI.deleteApiKey(k.id);
     });
+
+    if (isEditing) {
+      const form = document.createElement('div');
+      form.className = 'key-edit-form';
+      form.innerHTML = `
+        <div class="grid-2">
+          <input class="input edit-label" type="text" placeholder="Label" />
+          <input class="input edit-key" type="password" placeholder="New API key (leave blank to keep current)" />
+        </div>
+        <div class="grid-2">
+          <select class="select edit-provider">
+            <option value="gemini">Google Gemini</option>
+            <option value="groq">Groq (Free Tier)</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="openai">OpenAI / Custom</option>
+          </select>
+          <select class="select edit-model-select"></select>
+        </div>
+        <input class="input edit-model-custom" type="text" placeholder="Custom model ID" style="display:none;" />
+        <div style="display:flex; gap:8px; justify-content:flex-end;">
+          <button class="btn btn-sm cancel-edit-btn">Cancel</button>
+          <button class="btn btn-primary btn-sm save-edit-btn">Save Changes</button>
+        </div>
+      `;
+
+      const labelEl = form.querySelector('.edit-label');
+      const keyEl = form.querySelector('.edit-key');
+      const provEl = form.querySelector('.edit-provider');
+      const modSel = form.querySelector('.edit-model-select');
+      const modCust = form.querySelector('.edit-model-custom');
+
+      labelEl.value = k.label || '';
+      provEl.value = k.provider || 'gemini';
+      populateModelSelect(modSel, provEl.value, k.model || '');
+      if (modSel.value === '__custom__') {
+        modCust.style.display = 'block';
+        modCust.value = k.model || '';
+      }
+
+      provEl.addEventListener('change', () => {
+        populateModelSelect(modSel, provEl.value, '');
+        modCust.style.display = modSel.value === '__custom__' ? 'block' : 'none';
+      });
+      modSel.addEventListener('change', () => {
+        modCust.style.display = modSel.value === '__custom__' ? 'block' : 'none';
+      });
+
+      form.querySelector('.cancel-edit-btn').addEventListener('click', () => {
+        editingKeyId = null;
+        renderKeys();
+      });
+
+      form.querySelector('.save-edit-btn').addEventListener('click', async () => {
+        const chosenModel = modSel.value === '__custom__' ? modCust.value.trim() : modSel.value;
+        const patch = {
+          label: labelEl.value.trim() || k.label,
+          provider: provEl.value,
+          model: chosenModel || k.model,
+          status: 'ready',
+          cooldownUntil: 0,
+          lastError: ''
+        };
+        const newRawKey = keyEl.value.trim();
+        if (newRawKey) {
+          patch.key = newRawKey;
+        }
+        await window.syntaxAPI.updateApiKey(k.id, patch);
+        editingKeyId = null;
+        showToast('API key updated.', 'success');
+      });
+
+      row.appendChild(form);
+    }
+
     container.appendChild(row);
   }
 }
@@ -376,25 +521,42 @@ $('docCustomRunBtn').addEventListener('click', () => {
   runDocAiTransform('custom', inst);
 });
 
-$('newKeyProvider').addEventListener('change', (e) => {
-  $('newKeyBaseUrl').style.display = e.target.value === 'openai' ? 'block' : 'none';
+function syncAddKeyModelOptions() {
+  const provider = $('newKeyProvider').value;
+  populateModelSelect($('newKeyModelSelect'), provider, '');
+  $('newKeyModelCustom').style.display = $('newKeyModelSelect').value === '__custom__' ? 'block' : 'none';
+  $('newKeyBaseUrl').style.display = provider === 'openai' ? 'block' : 'none';
+}
+
+$('newKeyProvider').addEventListener('change', syncAddKeyModelOptions);
+$('newKeyValue').addEventListener('input', () => {
+  if ($('newKeyProvider').value === 'auto') {
+    syncAddKeyModelOptions();
+  }
 });
+$('newKeyModelSelect').addEventListener('change', () => {
+  $('newKeyModelCustom').style.display = $('newKeyModelSelect').value === '__custom__' ? 'block' : 'none';
+});
+syncAddKeyModelOptions();
 
 $('addKeyBtn').addEventListener('click', async () => {
   const key = $('newKeyValue').value.trim();
   const label = $('newKeyLabel').value.trim();
   const provider = $('newKeyProvider').value;
-  const model = $('newKeyModel').value.trim();
+  const selModel = $('newKeyModelSelect').value;
+  const model = selModel === '__custom__' ? $('newKeyModelCustom').value.trim() : selModel;
   const baseUrl = $('newKeyBaseUrl').value.trim();
 
   try {
     await window.syntaxAPI.addApiKey({ key, label, provider, model, baseUrl });
     $('newKeyValue').value = '';
     $('newKeyLabel').value = '';
-    $('newKeyModel').value = '';
+    $('newKeyModelCustom').value = '';
     $('newKeyBaseUrl').value = '';
+    syncAddKeyModelOptions();
+    showToast('API key added!', 'success');
   } catch (err) {
-    alert(err.message);
+    showToast(err.message, 'error');
   }
 });
 

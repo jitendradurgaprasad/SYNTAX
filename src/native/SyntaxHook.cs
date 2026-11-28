@@ -391,8 +391,11 @@ namespace SyntaxHook
                 text = text.Trim();
                 if (text.Length < 2 || text.Length > 15000) return;
 
+                // Anchor right at the first letter / top-left of the focused textbox if available
+                POINT anchor = TryGetTextboxFirstLetterAnchor(pt);
+
                 string json = "{\"type\":\"selection\",\"text\":" + JsonEscape(text) +
-                              ",\"x\":" + pt.x + ",\"y\":" + pt.y +
+                              ",\"x\":" + anchor.x + ",\"y\":" + anchor.y +
                               ",\"hwnd\":" + fg.ToInt64() + "}";
                 Emit(json);
             }
@@ -400,6 +403,48 @@ namespace SyntaxHook
             {
                 // Ignore transient automation/clipboard errors
             }
+        }
+
+        private static POINT TryGetTextboxFirstLetterAnchor(POINT fallback)
+        {
+            try
+            {
+                var focused = AutomationElement.FocusedElement;
+                if (focused != null)
+                {
+                    object patternObj;
+                    if (focused.TryGetCurrentPattern(TextPattern.Pattern, out patternObj))
+                    {
+                        var tp = (TextPattern)patternObj;
+                        var docRects = tp.DocumentRange != null ? tp.DocumentRange.GetBoundingRectangles() : null;
+                        if (docRects != null && docRects.Length > 0 && !docRects[0].IsEmpty)
+                        {
+                            return new POINT { x = (int)Math.Round(docRects[0].Left), y = (int)Math.Round(docRects[0].Top) };
+                        }
+                        var sel = tp.GetSelection();
+                        if (sel != null && sel.Length > 0)
+                        {
+                            var selRects = sel[0].GetBoundingRectangles();
+                            if (selRects != null && selRects.Length > 0 && !selRects[0].IsEmpty)
+                            {
+                                return new POINT { x = (int)Math.Round(selRects[0].Left), y = (int)Math.Round(selRects[0].Top) };
+                            }
+                        }
+                    }
+
+                    var box = focused.Current.BoundingRectangle;
+                    if (!box.IsEmpty && box.Width > 0 && box.Height > 0 &&
+                        !double.IsInfinity(box.Left) && !double.IsInfinity(box.Top))
+                    {
+                        return new POINT { x = (int)Math.Round(box.Left), y = (int)Math.Round(box.Top) };
+                    }
+                }
+            }
+            catch
+            {
+                // Fallback to cursor coordinates
+            }
+            return fallback;
         }
 
         private static string TryGetUiaSelection()

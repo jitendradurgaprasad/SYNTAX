@@ -175,16 +175,19 @@ function positionPopupNearCursor(x, y, width, height) {
   const display = screen.getDisplayNearestPoint({ x, y });
   const area = display.workArea;
 
-  let px = x + 10;
+  let px = x;
+  if (px < area.x + 8) {
+    px = area.x + 8;
+  }
   if (px + width > area.x + area.width) {
     px = Math.max(area.x + 8, area.x + area.width - width - 12);
   }
 
-  // Always appear above the selected textbar (and above the taskbar) unless
+  // Always appear above the first letter / top of the textbox unless
   // there is not enough space at the very top of the screen.
-  let py = y - height - 14;
+  let py = y - height - 8;
   if (py < area.y + 8) {
-    py = Math.min(y + 14, area.y + area.height - height - 8);
+    py = Math.min(y + 24, area.y + area.height - height - 8);
   }
   if (py + height > area.y + area.height - 8) {
     py = Math.max(area.y + 8, area.y + area.height - height - 8);

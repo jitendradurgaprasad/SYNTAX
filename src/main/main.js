@@ -174,26 +174,20 @@ function createPopupWindow() {
 function positionPopupNearCursor(x, y, width, height) {
   const display = screen.getDisplayNearestPoint({ x, y });
   const area = display.workArea;
-  const midY = area.y + area.height / 2;
 
   let px = x + 10;
   if (px + width > area.x + area.width) {
     px = Math.max(area.x + 8, area.x + area.width - width - 12);
   }
 
-  // If the selected textbar is in the bottom half of the screen, show above it;
-  // if in the top half, show below it.
-  let py;
-  if (y >= midY) {
-    py = y - height - 14;
-    if (py < area.y + 8) {
-      py = area.y + 8;
-    }
-  } else {
-    py = y + 14;
-    if (py + height > area.y + area.height - 8) {
-      py = Math.max(area.y + 8, y - height - 14);
-    }
+  // Always appear above the selected textbar (and above the taskbar) unless
+  // there is not enough space at the very top of the screen.
+  let py = y - height - 14;
+  if (py < area.y + 8) {
+    py = Math.min(y + 14, area.y + area.height - height - 8);
+  }
+  if (py + height > area.y + area.height - 8) {
+    py = Math.max(area.y + 8, area.y + area.height - height - 8);
   }
 
   return { x: Math.round(px), y: Math.round(py) };

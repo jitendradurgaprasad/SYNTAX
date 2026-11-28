@@ -1,0 +1,24 @@
+{
+  "name": "syntax-ai",
+  "version": "1.0.0",
+  "description": "SYNTAX — System-wide AI writing, prompt optimization, document studio, and multi-key chatbot desktop assistant.",
+  "main": "src/main/main.js",
+  "scripts": {
+    "build:hook": "powershell -ExecutionPolicy Bypass -File scripts/build-hook.ps1",
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "test": "node tests/router.test.js"
+  },
+  "keywords": [
+    "ai",
+    "syntax",
+    "gemini",
+    "writing-assistant",
+    "electron"
+  ],
+  "author": "SYNTAX",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^35.0.0"
+  }
+}

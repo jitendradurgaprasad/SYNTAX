@@ -1,0 +1,78 @@
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { SyntaxStore, detectProviderFromKey } = require('../src/main/store');
+const { AiRouter } = require('../src/main/aiRouter');
+
+async function runTests() {
+  const tmpFile = path.join(os.tmpdir(), `syntax-test-${Date.now()}.json`);
+  try {
+    // 1. Provider detection
+    assert.strictEqual(detectProviderFromKey('AIzaSyTest123'), 'gemini');
+    assert.strictEqual(detectProviderFromKey('gsk_test123'), 'groq');
+    assert.strictEqual(detectProviderFromKey('sk-or-v1-test'), 'openrouter');
+
+    // 2. Store gating & key persistence
+    const store = new SyntaxStore(tmpFile);
+    assert.strictEqual(store.hasActiveKeys(), false);
+
+    const k1 = store.addApiKey({ label: 'Gem 1', key: 'AIzaTestKeyOne' });
+    const k2 = store.addApiKey({ label: 'Groq 1', key: 'gsk_TestKeyTwo' });
+    assert.strictEqual(store.hasActiveKeys(), true);
+    assert.strictEqual(store.getApiKeys().length, 2);
+
+    // 3. Round-robin + automatic failover test
+    const calls = [];
+    const mockFetch = async (url) => {
+      calls.push(url);
+      if (url.includes('AIzaTestKeyOne')) {
+        return {
+          ok: false,
+          status: 429,
+          json: async () => ({ error: { message: 'Quota exceeded' } })
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{ message: { content: 'Fixed syntax output.' } }]
+        })
+      };
+    };
+
+    const router = new AiRouter(store, mockFetch);
+    const res = await router.transformText({
+      text: 'helo wrld',
+      mode: 'syntax_fix'
+    });
+
+    assert.strictEqual(res.text, 'Fixed syntax output.');
+    assert.strictEqual(res.usedKey.id, k2.id);
+    assert.strictEqual(calls.length, 2);
+
+    // Verify k1 was placed in cooldown and k2 recorded a request
+    const updatedK1 = store.getRawApiKeys().find((k) => k.id === k1.id);
+    const updatedK2 = store.getRawApiKeys().find((k) => k.id === k2.id);
+    assert.strictEqual(updatedK1.status, 'cooldown');
+    assert.strictEqual(updatedK2.requestsCount, 1);
+
+    // 4. Chat and Document persistence
+    const chat = store.createChat();
+    store.appendChatMessage(chat.id, { role: 'user', content: 'Hello SYNTAX' });
+    assert.strictEqual(store.getChats()[0].title, 'Hello SYNTAX');
+
+    const doc = store.saveDocument({ title: 'Essay', content: 'Draft text' });
+    assert.strictEqual(store.getDocuments()[0].id, doc.id);
+
+    console.log('All SYNTAX store & multi-key router tests passed!');
+  } finally {
+    if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+  }
+}
+
+runTests().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

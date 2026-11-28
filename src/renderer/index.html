@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SYNTAX — AI Writing & Multi-Key Assistant</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">S</div>
+        <span>SYNTAX</span>
+      </div>
+
+      <nav class="nav-tabs">
+        <button class="nav-tab active" data-view="chat">AI Chat</button>
+        <button class="nav-tab" data-view="docs">Document Studio</button>
+        <button class="nav-tab" data-view="keys">API Keys</button>
+        <button class="nav-tab" data-view="settings">Settings</button>
+      </nav>
+
+      <div id="statusPill" class="status-pill">
+        <span class="status-dot"></span>
+        <span id="statusText">Add API Key to Start</span>
+      </div>
+    </header>
+
+    <main class="main-area">
+      <!-- API Key Gate Overlay (blocks AI Chat until at least 1 key is added) -->
+      <div id="apiKeyGate" class="gate-overlay">
+        <div class="gate-card">
+          <h2>Welcome to SYNTAX</h2>
+          <p>
+            Insert your Gemini API key (or any free key from Groq, OpenRouter, or OpenAI) to unlock the
+            <strong>AI Chatbot</strong> and <strong>System-Wide Text Selection Assistant</strong>.
+            You can add multiple keys so SYNTAX rotates them automatically without interruption.
+          </p>
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <input id="gateKeyInput" class="input" type="password" placeholder="Paste API key (e.g. AIza..., gsk_..., sk-or-...)" />
+            <div class="grid-2">
+              <select id="gateProviderSelect" class="select">
+                <option value="auto">Auto-detect Provider</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="groq">Groq (Free Tier)</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="openai">OpenAI / Compatible</option>
+              </select>
+              <input id="gateLabelInput" class="input" type="text" placeholder="Label (optional)" />
+            </div>
+            <button id="gateAddBtn" class="btn btn-primary">Unlock SYNTAX</button>
+            <div id="gateError" class="muted" style="color: var(--danger); display:none;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 1: AI CHAT -->
+      <section id="view-chat" class="view active">
+        <aside class="sidebar">
+          <button id="newChatBtn" class="btn btn-primary">+ New Chat</button>
+          <div class="muted" style="font-size:11px; text-align:center;">
+            Global Shortcut: <span class="kbd">Ctrl+Shift+Alt</span>
+          </div>
+          <div id="chatList" class="sidebar-list"></div>
+        </aside>
+
+        <div class="chat-main">
+          <div id="chatMessages" class="chat-messages">
+            <div class="muted" style="margin:auto; text-align:center;">
+              Start a conversation with SYNTAX AI. Press <span class="kbd">Ctrl+Shift+Alt</span> anytime on your desktop for a fresh chat.
+            </div>
+          </div>
+          <div class="chat-composer">
+            <textarea id="chatInput" class="textarea" rows="1" placeholder="Ask SYNTAX anything... (Enter to send, Shift+Enter for new line)"></textarea>
+            <button id="sendChatBtn" class="btn btn-primary">Send</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: DOCUMENT STUDIO -->
+      <section id="view-docs" class="view">
+        <aside class="sidebar">
+          <button id="newDocBtn" class="btn btn-primary">+ New Document</button>
+          <div id="docList" class="sidebar-list"></div>
+        </aside>
+
+        <div class="doc-main">
+          <div class="doc-toolbar">
+            <span class="muted" style="margin-right:4px;">AI Rewrite:</span>
+            <button class="btn btn-sm doc-ai-btn" data-mode="syntax_fix">Syntax Fixing</button>
+            <button class="btn btn-sm doc-ai-btn" data-mode="low_token_prompt">Efficient Prompt (Low-Token)</button>
+            <button class="btn btn-sm doc-ai-btn" data-mode="college">College Writing</button>
+            <button class="btn btn-sm doc-ai-btn" data-mode="professional">Professional</button>
+            <button class="btn btn-sm" id="docOtherToggleBtn">Other…</button>
+            <span id="docAiStatus" class="muted" style="margin-left:auto;"></span>
+          </div>
+
+          <div id="docCustomBar" style="display:none; padding:10px 18px; background:var(--bg-card); border-bottom:1px solid var(--border); gap:8px;">
+            <input id="docCustomInput" class="input" placeholder="Describe your custom editing purpose (e.g. 'Summarize in 3 bullet points')" />
+            <button id="docCustomRunBtn" class="btn btn-primary btn-sm">Apply</button>
+          </div>
+
+          <div class="doc-title-row">
+            <input id="docTitleInput" class="doc-title-input" placeholder="Untitled Document" />
+            <button id="saveDocBtn" class="btn btn-sm">Save</button>
+          </div>
+
+          <textarea id="docEditor" class="doc-editor" placeholder="Start writing your document, essay, email, or prompt here... Select any text and click an AI Rewrite button above (or apply to the whole document)."></textarea>
+
+          <div class="doc-footer">
+            <span id="docStats">0 words • 0 chars • ~0 tokens</span>
+            <span id="docSavedLabel">Ready</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: API KEYS -->
+      <section id="view-keys" class="view">
+        <div class="scroll-view">
+          <div class="card">
+            <h3>Multi-Key API Pool</h3>
+            <p class="muted">
+              Add one or more API keys (Gemini, Groq, OpenRouter, OpenAI). SYNTAX automatically distributes requests across all enabled keys and fails over instantly if any key hits a rate limit.
+            </p>
+            <div style="display:flex; flex-direction:column; gap:10px; margin-top:14px;">
+              <div class="grid-2">
+                <input id="newKeyValue" class="input" type="password" placeholder="API Key (AIza..., gsk_..., sk-or-...)" />
+                <input id="newKeyLabel" class="input" type="text" placeholder="Label (e.g. Gemini Key 1)" />
+              </div>
+              <div class="grid-2">
+                <select id="newKeyProvider" class="select">
+                  <option value="auto">Auto-detect Provider</option>
+                  <option value="gemini">Google Gemini</option>
+                  <option value="groq">Groq (Free Tier)</option>
+                  <option value="openrouter">OpenRouter</option>
+                  <option value="openai">OpenAI / Custom</option>
+                </select>
+                <input id="newKeyModel" class="input" type="text" placeholder="Model (optional, e.g. gemini-2.5-flash)" />
+              </div>
+              <input id="newKeyBaseUrl" class="input" type="text" placeholder="Custom Base URL (only for OpenAI-compatible endpoints)" style="display:none;" />
+              <div>
+                <button id="addKeyBtn" class="btn btn-primary">Add API Key</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Configured Keys (<span id="keyCount">0</span>)</h3>
+            <div id="keysList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: SETTINGS -->
+      <section id="view-settings" class="view">
+        <div class="scroll-view">
+          <div class="card">
+            <h3>Desktop & Background Behavior</h3>
+            <div class="toggle-row">
+              <div>
+                <div><strong>Launch SYNTAX on Windows Startup</strong></div>
+                <div class="muted">Starts quietly in the system tray when your desktop boots.</div>
+              </div>
+              <input id="settingStartup" type="checkbox" style="width:18px; height:18px; accent-color:var(--accent);" />
+            </div>
+            <div class="toggle-row">
+              <div>
+                <div><strong>System-Wide Text Selection Assistant</strong></div>
+                <div class="muted">Shows the floating SYNTAX logo &amp; dropdown whenever you select text anywhere on your desktop (active once an API key is added).</div>
+              </div>
+              <input id="settingSelection" type="checkbox" style="width:18px; height:18px; accent-color:var(--accent);" />
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Global Shortcuts</h3>
+            <div class="toggle-row">
+              <div>
+                <div><strong>Open New AI Chat</strong></div>
+                <div class="muted">Opens SYNTAX and creates a fresh chat session immediately.</div>
+              </div>
+              <div>
+                <span class="kbd">Ctrl + Shift + Alt</span>
+                <span class="muted">or</span>
+                <span class="kbd">Ctrl + Shift + Alt + Space</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>SYNTAX Assistant</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #eef2ff;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Compact Floating Logo Pill */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 12px;
+      margin: 4px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #13182b, #201742);
+      border: 1px solid rgba(124, 92, 255, 0.75);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), 0 0 14px rgba(124, 92, 255, 0.35);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      transition: transform 0.12s ease;
+    }
+    .pill:hover {
+      transform: scale(1.03);
+    }
+    .pill-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #38bdf8, #7c5cff);
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    /* Expanded Dropdown Panel */
+    .panel {
+      display: none;
+      flex-direction: column;
+      width: 372px;
+      max-height: 422px;
+      margin: 4px;
+      background: #101524;
+      border: 1px solid rgba(124, 92, 255, 0.55);
+      border-radius: 14px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+    }
+    .panel.open {
+      display: flex;
+    }
+
+    .panel-header {
+      padding: 10px 14px;
+      background: #161c30;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+
+    .close-btn {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      cursor: pointer;
+      font-size: 14px;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+    .close-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+
+    .preview {
+      padding: 8px 14px;
+      font-size: 12px;
+      color: #94a3b8;
+      background: rgba(255, 255, 255, 0.02);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .options {
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .opt-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 9px 12px;
+      background: #161c30;
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      border-radius: 9px;
+      color: #eef2ff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.12s;
+    }
+    .opt-btn:hover {
+      background: #1f2744;
+      border-color: rgba(124, 92, 255, 0.5);
+    }
+    .opt-sub {
+      font-size: 11px;
+      color: #94a3b8;
+      font-weight: 400;
+    }
+
+    .other-box {
+      display: none;
+      padding: 0 8px 10px;
+      gap: 6px;
+    }
+    .other-box.open { display: flex; }
+
+    .input {
+      flex: 1;
+      background: #0b0e17;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: #fff;
+      font-size: 12px;
+      outline: none;
+    }
+    .input:focus { border-color: #7c5cff; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #7c5cff, #5b3df5);
+      border: none;
+      color: #fff;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .result-box {
+      display: none;
+      flex-direction: column;
+      padding: 10px 12px;
+      gap: 10px;
+    }
+    .result-box.open { display: flex; }
+
+    .result-text {
+      max-height: 220px;
+      overflow-y: auto;
+      background: #0b0e17;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 9px;
+      padding: 10px;
+      font-size: 13px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      user-select: text;
+    }
+
+    .result-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn-sm {
+      background: #161c30;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      color: #eef2ff;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-sm:hover { background: #212a46; }
+  </style>
+</head>
+<body>
+  <div id="pill" class="pill" title="Click to open SYNTAX actions">
+    <span class="pill-dot">S</span>
+    <span>SYNTAX</span>
+    <span style="opacity:0.7;">▾</span>
+  </div>
+
+  <div id="panel" class="panel">
+    <div class="panel-header">
+      <div style="display:flex; align-items:center; gap:7px;">
+        <span class="pill-dot" style="width:18px; height:18px; font-size:11px;">S</span>
+        <span>SYNTAX ACTIONS</span>
+      </div>
+      <button id="closeBtn" class="close-btn" title="Close">✕</button>
+    </div>
+
+    <div id="preview" class="preview"></div>
+
+    <div id="optionsList" class="options">
+      <button class="opt-btn" data-mode="syntax_fix">
+        <span>Syntax Fixing</span>
+        <span class="opt-sub">Grammar &amp; clean syntax</span>
+      </button>
+      <button class="opt-btn" data-mode="low_token_prompt">
+        <span>Efficient Prompt Making</span>
+        <span class="opt-sub">Low-token AI prompt</span>
+      </button>
+      <button class="opt-btn" data-mode="college">
+        <span>Writing for College</span>
+        <span class="opt-sub">Academic style</span>
+      </button>
+      <button class="opt-btn" data-mode="professional">
+        <span>Writing for Professional</span>
+        <span class="opt-sub">Executive tone</span>
+      </button>
+      <button class="opt-btn" id="otherBtn">
+        <span>Other</span>
+        <span class="opt-sub">Type your own purpose</span>
+      </button>
+    </div>
+
+    <div id="otherBox" class="other-box">
+      <input id="otherInput" class="input" type="text" placeholder="Type your purpose (e.g. 'Make it shorter')" />
+      <button id="otherRunBtn" class="btn-primary">Go</button>
+    </div>
+
+    <div id="loadingBox" style="display:none; padding:18px; text-align:center; font-size:13px; color:#94a3b8;">
+      Processing with SYNTAX multi-key AI…
+    </div>
+
+    <div id="resultBox" class="result-box">
+      <div id="resultText" class="result-text"></div>
+      <div id="resultMeta" style="font-size:11px; color:#94a3b8;"></div>
+      <div class="result-actions">
+        <button id="replaceBtn" class="btn-primary">Replace Selection</button>
+        <button id="copyBtn" class="btn-sm">Copy</button>
+        <button id="chatBtn" class="btn-sm">Open in Chat</button>
+        <button id="backBtn" class="btn-sm" style="margin-left:auto;">Back</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

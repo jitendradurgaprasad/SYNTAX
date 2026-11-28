@@ -1,0 +1,233 @@
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const DEFAULT_DATA = {
+  apiKeys: [],
+  chats: [],
+  documents: [],
+  settings: {
+    launchOnStartup: true,
+    selectionAssistantEnabled: true
+  }
+};
+
+function detectProviderFromKey(rawKey) {
+  const k = (rawKey || '').trim();
+  if (k.startsWith('AIza')) return 'gemini';
+  if (k.startsWith('gsk_')) return 'groq';
+  if (k.startsWith('sk-or-')) return 'openrouter';
+  if (k.startsWith('sk-')) return 'openai';
+  return 'gemini';
+}
+
+function defaultModelForProvider(provider) {
+  switch (provider) {
+    case 'gemini':
+      return 'gemini-2.5-flash';
+    case 'groq':
+      return 'llama-3.3-70b-versatile';
+    case 'openrouter':
+      return 'meta-llama/llama-3.3-70b-instruct:free';
+    case 'openai':
+      return 'gpt-4o-mini';
+    default:
+      return 'gemini-2.5-flash';
+  }
+}
+
+class SyntaxStore {
+  constructor(filePath) {
+    this.filePath = filePath;
+    this.data = this._load();
+  }
+
+  _load() {
+    try {
+      if (fs.existsSync(this.filePath)) {
+        const raw = fs.readFileSync(this.filePath, 'utf8');
+        const parsed = JSON.parse(raw);
+        return {
+          apiKeys: Array.isArray(parsed.apiKeys) ? parsed.apiKeys : [],
+          chats: Array.isArray(parsed.chats) ? parsed.chats : [],
+          documents: Array.isArray(parsed.documents) ? parsed.documents : [],
+          settings: {
+            ...DEFAULT_DATA.settings,
+            ...(parsed.settings || {})
+          }
+        };
+      }
+    } catch (err) {
+      console.error('Failed to load store:', err);
+    }
+    return JSON.parse(JSON.stringify(DEFAULT_DATA));
+  }
+
+  _save() {
+    try {
+      const dir = path.dirname(this.filePath);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      const tmpPath = this.filePath + '.tmp';
+      fs.writeFileSync(tmpPath, JSON.stringify(this.data, null, 2), 'utf8');
+      fs.renameSync(tmpPath, this.filePath);
+    } catch (err) {
+      console.error('Failed to save store:', err);
+    }
+  }
+
+  hasActiveKeys() {
+    return this.data.apiKeys.some((k) => k.enabled !== false && k.key && k.key.trim().length > 0);
+  }
+
+  getApiKeys() {
+    return this.data.apiKeys.map((k) => ({
+      ...k,
+      maskedKey: k.key.length > 10 ? `${k.key.slice(0, 6)}••••${k.key.slice(-4)}` : '••••••'
+    }));
+  }
+
+  getRawApiKeys() {
+    return this.data.apiKeys;
+  }
+
+  addApiKey({ label, key, provider, model, baseUrl }) {
+    const cleanKey = (key || '').trim();
+    if (!cleanKey) {
+      throw new Error('API key cannot be empty.');
+    }
+    const resolvedProvider = provider && provider !== 'auto' ? provider : detectProviderFromKey(cleanKey);
+    const entry = {
+      id: crypto.randomUUID(),
+      label: (label || '').trim() || `${resolvedProvider.toUpperCase()} Key ${this.data.apiKeys.length + 1}`,
+      provider: resolvedProvider,
+      key: cleanKey,
+      model: (model || '').trim() || defaultModelForProvider(resolvedProvider),
+      baseUrl: (baseUrl || '').trim() || '',
+      enabled: true,
+      status: 'ready',
+      cooldownUntil: 0,
+      requestsCount: 0,
+      errorCount: 0,
+      lastError: '',
+      createdAt: Date.now()
+    };
+    this.data.apiKeys.push(entry);
+    this._save();
+    return entry;
+  }
+
+  updateApiKey(id, patch) {
+    const idx = this.data.apiKeys.findIndex((k) => k.id === id);
+    if (idx === -1) return null;
+    this.data.apiKeys[idx] = { ...this.data.apiKeys[idx], ...patch };
+    this._save();
+    return this.data.apiKeys[idx];
+  }
+
+  deleteApiKey(id) {
+    this.data.apiKeys = this.data.apiKeys.filter((k) => k.id !== id);
+    this._save();
+  }
+
+  // Chats
+  getChats() {
+    return [...this.data.chats].sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  getChat(id) {
+    return this.data.chats.find((c) => c.id === id) || null;
+  }
+
+  createChat(title = 'New Chat') {
+    const now = Date.now();
+    const chat = {
+      id: crypto.randomUUID(),
+      title,
+      createdAt: now,
+      updatedAt: now,
+      messages: []
+    };
+    this.data.chats.unshift(chat);
+    this._save();
+    return chat;
+  }
+
+  appendChatMessage(chatId, message) {
+    let chat = this.data.chats.find((c) => c.id === chatId);
+    if (!chat) {
+      chat = this.createChat('New Chat');
+    }
+    chat.messages.push({
+      id: crypto.randomUUID(),
+      timestamp: Date.now(),
+      ...message
+    });
+    if (chat.title === 'New Chat' && message.role === 'user' && message.content) {
+      chat.title = message.content.trim().slice(0, 44) + (message.content.trim().length > 44 ? '…' : '');
+    }
+    chat.updatedAt = Date.now();
+    this._save();
+    return chat;
+  }
+
+  deleteChat(id) {
+    this.data.chats = this.data.chats.filter((c) => c.id !== id);
+    this._save();
+  }
+
+  // Documents
+  getDocuments() {
+    return [...this.data.documents].sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  saveDocument(doc) {
+    const now = Date.now();
+    if (doc.id) {
+      const idx = this.data.documents.findIndex((d) => d.id === doc.id);
+      if (idx !== -1) {
+        this.data.documents[idx] = {
+          ...this.data.documents[idx],
+          title: doc.title ?? this.data.documents[idx].title,
+          content: doc.content ?? this.data.documents[idx].content,
+          updatedAt: now
+        };
+        this._save();
+        return this.data.documents[idx];
+      }
+    }
+    const created = {
+      id: doc.id || crypto.randomUUID(),
+      title: (doc.title || '').trim() || 'Untitled Document',
+      content: doc.content || '',
+      createdAt: now,
+      updatedAt: now
+    };
+    this.data.documents.unshift(created);
+    this._save();
+    return created;
+  }
+
+  deleteDocument(id) {
+    this.data.documents = this.data.documents.filter((d) => d.id !== id);
+    this._save();
+  }
+
+  // Settings
+  getSettings() {
+    return this.data.settings;
+  }
+
+  updateSettings(patch) {
+    this.data.settings = { ...this.data.settings, ...patch };
+    this._save();
+    return this.data.settings;
+  }
+}
+
+module.exports = {
+  SyntaxStore,
+  detectProviderFromKey,
+  defaultModelForProvider
+};

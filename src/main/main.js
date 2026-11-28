@@ -1,0 +1,516 @@
+const {
+  app,
+  BrowserWindow,
+  Tray,
+  Menu,
+  ipcMain,
+  globalShortcut,
+  screen,
+  clipboard,
+  nativeImage
+} = require('electron');
+const path = require('path');
+const { spawn } = require('child_process');
+const { SyntaxStore } = require('./store');
+const { AiRouter } = require('./aiRouter');
+
+const isHiddenStart = process.argv.includes('--hidden');
+
+let mainWindow = null;
+let popupWindow = null;
+let tray = null;
+let hookProcess = null;
+let isQuitting = false;
+let currentSelectionHwnd = 0;
+
+let store;
+let router;
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    openMainWindow('chat');
+  });
+}
+
+function getIconPath() {
+  return path.join(__dirname, '..', 'assets', 'icon.png');
+}
+
+function getHookExePath() {
+  return path.join(__dirname, '..', '..', 'build', 'syntax-hook.exe');
+}
+
+function getPublicState() {
+  return {
+    hasKeys: store.hasActiveKeys(),
+    keys: store.getApiKeys(),
+    chats: store.getChats(),
+    documents: store.getDocuments(),
+    settings: store.getSettings()
+  };
+}
+
+function broadcastState() {
+  const state = getPublicState();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('syntax:stateChanged', state);
+  }
+  syncHookSelectionState();
+  updateTrayMenu();
+}
+
+function applyStartupSetting(enabled) {
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: !!enabled,
+      path: process.execPath,
+      args: [app.getAppPath(), '--hidden']
+    });
+  } catch (err) {
+    console.error('Failed to update login item settings:', err);
+  }
+}
+
+function createMainWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    return mainWindow;
+  }
+
+  mainWindow = new BrowserWindow({
+    width: 1120,
+    height: 760,
+    minWidth: 860,
+    minHeight: 600,
+    title: 'SYNTAX',
+    icon: getIconPath(),
+    backgroundColor: '#0b0e17',
+    show: !isHiddenStart,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+
+  mainWindow.on('close', (e) => {
+    if (!isQuitting) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  return mainWindow;
+}
+
+function openMainWindow(view = 'chat') {
+  const win = createMainWindow();
+  if (!win.isVisible()) {
+    win.show();
+  }
+  if (win.isMinimized()) {
+    win.restore();
+  }
+  win.focus();
+  win.webContents.send('syntax:navigate', view);
+}
+
+function createPopupWindow() {
+  if (popupWindow && !popupWindow.isDestroyed()) {
+    return popupWindow;
+  }
+
+  popupWindow = new BrowserWindow({
+    width: 128,
+    height: 44,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    show: false,
+    focusable: true,
+    hasShadow: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  popupWindow.setAlwaysOnTop(true, 'screen-saver');
+  popupWindow.loadFile(path.join(__dirname, '..', 'renderer', 'popup.html'));
+
+  popupWindow.on('closed', () => {
+    popupWindow = null;
+  });
+
+  return popupWindow;
+}
+
+function positionPopupNearCursor(x, y, width, height) {
+  const display = screen.getDisplayNearestPoint({ x, y });
+  const area = display.workArea;
+  let px = x + 10;
+  let py = y + 14;
+
+  if (px + width > area.x + area.width) {
+    px = Math.max(area.x + 8, area.x + area.width - width - 12);
+  }
+  if (py + height > area.y + area.height) {
+    py = Math.max(area.y + 8, y - height - 14);
+  }
+  return { x: Math.round(px), y: Math.round(py) };
+}
+
+function showSelectionPill(payload) {
+  if (!store.hasActiveKeys()) return;
+  if (!store.getSettings().selectionAssistantEnabled) return;
+
+  currentSelectionHwnd = payload.hwnd || 0;
+  const win = createPopupWindow();
+  const pillW = 132;
+  const pillH = 44;
+  const pos = positionPopupNearCursor(payload.x, payload.y, pillW, pillH);
+
+  win.setBounds({ x: pos.x, y: pos.y, width: pillW, height: pillH });
+  win.webContents.send('syntax:selectionPayload', {
+    text: payload.text,
+    hwnd: currentSelectionHwnd,
+    x: pos.x,
+    y: pos.y
+  });
+
+  if (typeof win.showInactive === 'function') {
+    win.showInactive();
+  } else {
+    win.show();
+  }
+}
+
+function hideSelectionPopup() {
+  if (popupWindow && !popupWindow.isDestroyed() && popupWindow.isVisible()) {
+    popupWindow.hide();
+  }
+}
+
+function triggerNewChatShortcut() {
+  if (!store.hasActiveKeys()) {
+    openMainWindow('keys');
+    return;
+  }
+  const chat = store.createChat('New Chat');
+  openMainWindow('chat');
+  setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('syntax:openNewChat', chat);
+      broadcastState();
+    }
+  }, 80);
+}
+
+function sendHookCmd(obj) {
+  if (hookProcess && hookProcess.stdin && !hookProcess.stdin.destroyed) {
+    try {
+      hookProcess.stdin.write(JSON.stringify(obj) + '\n');
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function syncHookSelectionState() {
+  const enabled = store.hasActiveKeys() && store.getSettings().selectionAssistantEnabled;
+  sendHookCmd({ cmd: 'enable_selection', value: !!enabled });
+}
+
+function startNativeHook() {
+  const hookExe = getHookExePath();
+  hookProcess = spawn(hookExe, [`--ignore-pid=${process.pid}`], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true
+  });
+
+  let buffer = '';
+  hookProcess.stdout.on('data', (chunk) => {
+    buffer += chunk.toString('utf8');
+    let nlIdx;
+    while ((nlIdx = buffer.indexOf('\n')) !== -1) {
+      const line = buffer.slice(0, nlIdx).trim();
+      buffer = buffer.slice(nlIdx + 1);
+      if (!line) continue;
+
+      try {
+        const msg = JSON.parse(line);
+        if (msg.type === 'ready') {
+          syncHookSelectionState();
+        } else if (msg.type === 'hotkey') {
+          triggerNewChatShortcut();
+        } else if (msg.type === 'selection') {
+          showSelectionPill(msg);
+        } else if (msg.type === 'outside_click') {
+          hideSelectionPopup();
+        }
+      } catch (err) {
+        console.error('Hook parse error:', err);
+      }
+    }
+  });
+
+  hookProcess.on('exit', () => {
+    if (!isQuitting) {
+      setTimeout(startNativeHook, 1500);
+    }
+  });
+}
+
+function updateTrayMenu() {
+  if (!tray) return;
+  const settings = store.getSettings();
+  const hasKeys = store.hasActiveKeys();
+
+  const contextMenu = Menu.buildFromTemplate([
+    {
+      label: 'Open SYNTAX',
+      click: () => openMainWindow('chat')
+    },
+    {
+      label: 'New AI Chat (Ctrl+Shift+Alt)',
+      enabled: hasKeys,
+      click: () => triggerNewChatShortcut()
+    },
+    {
+      label: 'Document Studio',
+      click: () => openMainWindow('docs')
+    },
+    {
+      label: 'API Keys & Rotation',
+      click: () => openMainWindow('keys')
+    },
+    { type: 'separator' },
+    {
+      label: `Selection Assistant: ${settings.selectionAssistantEnabled ? 'ON' : 'OFF'}`,
+      type: 'checkbox',
+      checked: !!settings.selectionAssistantEnabled,
+      click: (item) => {
+        store.updateSettings({ selectionAssistantEnabled: item.checked });
+        broadcastState();
+      }
+    },
+    {
+      label: 'Launch on Windows Startup',
+      type: 'checkbox',
+      checked: !!settings.launchOnStartup,
+      click: (item) => {
+        store.updateSettings({ launchOnStartup: item.checked });
+        applyStartupSetting(item.checked);
+        broadcastState();
+      }
+    },
+    { type: 'separator' },
+    {
+      label: 'Quit SYNTAX',
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      }
+    }
+  ]);
+
+  tray.setContextMenu(contextMenu);
+}
+
+function createTray() {
+  const icon = nativeImage.createFromPath(getIconPath());
+  tray = new Tray(icon.resize({ width: 16, height: 16 }));
+  tray.setToolTip('SYNTAX — AI Writing & Multi-Key Assistant');
+  tray.on('click', () => openMainWindow('chat'));
+  updateTrayMenu();
+}
+
+function registerIpc() {
+  ipcMain.handle('syntax:getState', () => getPublicState());
+
+  ipcMain.handle('syntax:addApiKey', (_, payload) => {
+    const entry = store.addApiKey(payload);
+    broadcastState();
+    return entry;
+  });
+
+  ipcMain.handle('syntax:updateApiKey', (_, { id, patch }) => {
+    const updated = store.updateApiKey(id, patch);
+    broadcastState();
+    return updated;
+  });
+
+  ipcMain.handle('syntax:deleteApiKey', (_, id) => {
+    store.deleteApiKey(id);
+    broadcastState();
+    return true;
+  });
+
+  ipcMain.handle('syntax:testApiKey', async (_, id) => {
+    const keyEntry = store.getRawApiKeys().find((k) => k.id === id);
+    if (!keyEntry) throw new Error('Key not found');
+    const text = await router._callProvider(keyEntry, {
+      systemPrompt: 'Reply with OK.',
+      messages: [{ role: 'user', content: 'Say OK' }],
+      temperature: 0
+    });
+    store.updateApiKey(id, { status: 'active', cooldownUntil: 0, lastError: '' });
+    broadcastState();
+    return { ok: true, reply: text };
+  });
+
+  ipcMain.handle('syntax:createChat', () => {
+    const chat = store.createChat('New Chat');
+    broadcastState();
+    return chat;
+  });
+
+  ipcMain.handle('syntax:sendChatMessage', async (_, { chatId, message }) => {
+    if (!store.hasActiveKeys()) {
+      throw new Error('NO_API_KEYS: Please add at least one API key first.');
+    }
+    const existing = store.getChat(chatId);
+    const history = existing ? existing.messages.slice(-20) : [];
+    const userChat = store.appendChatMessage(chatId, { role: 'user', content: message });
+    broadcastState();
+
+    const result = await router.chat({ history, message });
+    const updatedChat = store.appendChatMessage(userChat.id, {
+      role: 'assistant',
+      content: result.text,
+      keyLabel: result.usedKey.label,
+      provider: result.usedKey.provider,
+      model: result.usedKey.model
+    });
+    broadcastState();
+    return { chat: updatedChat, usedKey: result.usedKey };
+  });
+
+  ipcMain.handle('syntax:deleteChat', (_, id) => {
+    store.deleteChat(id);
+    broadcastState();
+    return true;
+  });
+
+  ipcMain.handle('syntax:saveDocument', (_, doc) => {
+    const saved = store.saveDocument(doc);
+    broadcastState();
+    return saved;
+  });
+
+  ipcMain.handle('syntax:deleteDocument', (_, id) => {
+    store.deleteDocument(id);
+    broadcastState();
+    return true;
+  });
+
+  ipcMain.handle('syntax:transformText', async (_, payload) => {
+    if (!store.hasActiveKeys()) {
+      throw new Error('NO_API_KEYS: Please add at least one API key first.');
+    }
+    const res = await router.transformText(payload);
+    broadcastState();
+    return res;
+  });
+
+  ipcMain.handle('syntax:updateSettings', (_, patch) => {
+    const next = store.updateSettings(patch);
+    if ('launchOnStartup' in patch) {
+      applyStartupSetting(next.launchOnStartup);
+    }
+    broadcastState();
+    return next;
+  });
+
+  ipcMain.on('syntax:popupExpand', () => {
+    if (!popupWindow || popupWindow.isDestroyed()) return;
+    const bounds = popupWindow.getBounds();
+    const w = 380;
+    const h = 430;
+    const pos = positionPopupNearCursor(bounds.x, bounds.y, w, h);
+    popupWindow.setBounds({ x: pos.x, y: pos.y, width: w, height: h });
+    popupWindow.focus();
+  });
+
+  ipcMain.on('syntax:popupResize', (_, { width, height }) => {
+    if (!popupWindow || popupWindow.isDestroyed()) return;
+    const bounds = popupWindow.getBounds();
+    const pos = positionPopupNearCursor(bounds.x, bounds.y, width, height);
+    popupWindow.setBounds({ x: pos.x, y: pos.y, width: Math.round(width), height: Math.round(height) });
+  });
+
+  ipcMain.handle('syntax:popupCopy', (_, text) => {
+    clipboard.writeText(text || '');
+    return true;
+  });
+
+  ipcMain.handle('syntax:popupReplace', (_, { text, hwnd }) => {
+    clipboard.writeText(text || '');
+    hideSelectionPopup();
+    sendHookCmd({ cmd: 'replace', hwnd: hwnd || currentSelectionHwnd });
+    return true;
+  });
+
+  ipcMain.on('syntax:popupDismiss', () => {
+    hideSelectionPopup();
+  });
+
+  ipcMain.on('syntax:popupOpenInChat', (_, text) => {
+    hideSelectionPopup();
+    if (!store.hasActiveKeys()) {
+      openMainWindow('keys');
+      return;
+    }
+    const chat = store.createChat('Selection Edit');
+    store.appendChatMessage(chat.id, { role: 'user', content: text });
+    openMainWindow('chat');
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('syntax:openNewChat', chat);
+        broadcastState();
+      }
+    }, 80);
+  });
+}
+
+app.whenReady().then(() => {
+  const dataPath = path.join(app.getPath('userData'), 'syntax-data.json');
+  store = new SyntaxStore(dataPath);
+  router = new AiRouter(store);
+
+  applyStartupSetting(store.getSettings().launchOnStartup);
+  registerIpc();
+  createTray();
+  createMainWindow();
+  createPopupWindow();
+  startNativeHook();
+
+  // Backup Electron shortcut in addition to pure Ctrl+Shift+Alt hook
+  globalShortcut.register('CommandOrControl+Shift+Alt+Space', () => {
+    triggerNewChatShortcut();
+  });
+});
+
+app.on('before-quit', () => {
+  isQuitting = true;
+  globalShortcut.unregisterAll();
+  if (hookProcess && !hookProcess.killed) {
+    hookProcess.kill();
+  }
+});
+
+app.on('window-all-closed', () => {
+  // Keep alive in system tray on Windows
+});

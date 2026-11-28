@@ -22,6 +22,7 @@ let tray = null;
 let hookProcess = null;
 let isQuitting = false;
 let currentSelectionHwnd = 0;
+let lastSelectionAnchor = { x: 0, y: 0 };
 
 let store;
 let router;
@@ -173,15 +174,28 @@ function createPopupWindow() {
 function positionPopupNearCursor(x, y, width, height) {
   const display = screen.getDisplayNearestPoint({ x, y });
   const area = display.workArea;
-  let px = x + 10;
-  let py = y + 14;
+  const midY = area.y + area.height / 2;
 
+  let px = x + 10;
   if (px + width > area.x + area.width) {
     px = Math.max(area.x + 8, area.x + area.width - width - 12);
   }
-  if (py + height > area.y + area.height) {
-    py = Math.max(area.y + 8, y - height - 14);
+
+  // If the selected textbar is in the bottom half of the screen, show above it;
+  // if in the top half, show below it.
+  let py;
+  if (y >= midY) {
+    py = y - height - 14;
+    if (py < area.y + 8) {
+      py = area.y + 8;
+    }
+  } else {
+    py = y + 14;
+    if (py + height > area.y + area.height - 8) {
+      py = Math.max(area.y + 8, y - height - 14);
+    }
   }
+
   return { x: Math.round(px), y: Math.round(py) };
 }
 
@@ -190,6 +204,7 @@ function showSelectionPill(payload) {
   if (!store.getSettings().selectionAssistantEnabled) return;
 
   currentSelectionHwnd = payload.hwnd || 0;
+  lastSelectionAnchor = { x: payload.x, y: payload.y };
   const win = createPopupWindow();
   const pillW = 132;
   const pillH = 44;
@@ -453,18 +468,16 @@ function registerIpc() {
 
   ipcMain.on('syntax:popupExpand', () => {
     if (!popupWindow || popupWindow.isDestroyed()) return;
-    const bounds = popupWindow.getBounds();
     const w = 380;
     const h = 430;
-    const pos = positionPopupNearCursor(bounds.x, bounds.y, w, h);
+    const pos = positionPopupNearCursor(lastSelectionAnchor.x, lastSelectionAnchor.y, w, h);
     popupWindow.setBounds({ x: pos.x, y: pos.y, width: w, height: h });
     popupWindow.focus();
   });
 
   ipcMain.on('syntax:popupResize', (_, { width, height }) => {
     if (!popupWindow || popupWindow.isDestroyed()) return;
-    const bounds = popupWindow.getBounds();
-    const pos = positionPopupNearCursor(bounds.x, bounds.y, width, height);
+    const pos = positionPopupNearCursor(lastSelectionAnchor.x, lastSelectionAnchor.y, width, height);
     popupWindow.setBounds({ x: pos.x, y: pos.y, width: Math.round(width), height: Math.round(height) });
   });
 

@@ -31,7 +31,9 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    openMainWindow('chat');
+    if (app.isReady()) {
+      openMainWindow('chat');
+    }
   });
 }
 
@@ -101,6 +103,13 @@ function createMainWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+
+  mainWindow.once('ready-to-show', () => {
+    if (!isHiddenStart) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
 
   mainWindow.on('close', (e) => {
     if (!isQuitting) {
@@ -334,11 +343,15 @@ function updateTrayMenu() {
 }
 
 function createTray() {
-  const icon = nativeImage.createFromPath(getIconPath());
-  tray = new Tray(icon.resize({ width: 16, height: 16 }));
-  tray.setToolTip('SYNTAX — AI Writing & Multi-Key Assistant');
-  tray.on('click', () => openMainWindow('chat'));
-  updateTrayMenu();
+  try {
+    const icon = nativeImage.createFromPath(getIconPath());
+    tray = new Tray(icon.resize({ width: 16, height: 16 }));
+    tray.setToolTip('SYNTAX — AI Writing & Multi-Key Assistant');
+    tray.on('click', () => openMainWindow('chat'));
+    updateTrayMenu();
+  } catch (err) {
+    console.error('Tray creation failed:', err);
+  }
 }
 
 function registerIpc() {

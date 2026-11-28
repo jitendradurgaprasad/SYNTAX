@@ -36,7 +36,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "SYNTAX"
+      "shortcutName": "SYNTAX",
+      "artifactName": "SYNTAX-Setup-${version}.exe"
     }
   },
   "keywords": [

@@ -17,7 +17,7 @@
 
 ## Option 1: Windows Desktop Installer (Next → Next → Finish)
 Download and run the standalone Windows installer directly from the **GitHub Releases** page (no Node.js required):
-- **[Download SYNTAX Setup 1.0.0.exe (GitHub Releases)](https://github.com/jitendradurgaprasad/SYNTAX/releases/latest)**
+- **[Download SYNTAX-Setup-1.0.0.exe (GitHub Releases)](https://github.com/jitendradurgaprasad/SYNTAX/releases/latest)**
 
 Or build it locally:
 ```powershell

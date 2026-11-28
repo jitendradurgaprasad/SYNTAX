@@ -5,9 +5,39 @@
   "main": "src/main/main.js",
   "scripts": {
     "build:hook": "powershell -ExecutionPolicy Bypass -File scripts/build-hook.ps1",
+    "build:installer": "electron-builder --win nsis",
     "start": "electron .",
     "dev": "electron . --dev",
     "test": "node tests/router.test.js"
+  },
+  "build": {
+    "appId": "com.syntax.ai.desktop",
+    "productName": "SYNTAX",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/syntax-hook.exe",
+        "to": "syntax-hook.exe"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "src/assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SYNTAX"
+    }
   },
   "keywords": [
     "ai",
@@ -19,6 +49,7 @@
   "author": "SYNTAX",
   "license": "MIT",
   "devDependencies": {
-    "electron": "^35.0.0"
+    "electron": "^35.0.0",
+    "electron-builder": "^26.18.0"
   }
 }

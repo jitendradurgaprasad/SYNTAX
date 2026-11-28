@@ -15,8 +15,17 @@
 - **Document Studio**: Write and save documents inside SYNTAX with inline AI rewriting tools and token/word counters.
 - **Startup & Tray**: Launches on Windows startup and stays in the system tray. AI Chat and system-wide selection features unlock as soon as at least one API key is added.
 
-## Running
+## Option 1: Windows Desktop Installer (Next → Next → Finish)
+Build the standalone Windows Setup `.exe`:
 ```powershell
+npm install
+npm run build:installer
+```
+This creates `dist/SYNTAX Setup 1.0.0.exe`, which you can double-click on any Windows PC to install SYNTAX with a standard **Next → Install → Finish** wizard (no Node.js required on the target PC).
+
+## Option 2: Run from Command Line
+```powershell
+npm install
 npm run build:hook
 npm test
 npm start

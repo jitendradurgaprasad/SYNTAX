@@ -40,6 +40,9 @@ function getIconPath() {
 }
 
 function getHookExePath() {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'syntax-hook.exe');
+  }
   return path.join(__dirname, '..', '..', 'build', 'syntax-hook.exe');
 }
 
@@ -64,10 +67,11 @@ function broadcastState() {
 
 function applyStartupSetting(enabled) {
   try {
+    const args = app.isPackaged ? ['--hidden'] : [app.getAppPath(), '--hidden'];
     app.setLoginItemSettings({
       openAtLogin: !!enabled,
       path: process.execPath,
-      args: [app.getAppPath(), '--hidden']
+      args
     });
   } catch (err) {
     console.error('Failed to update login item settings:', err);

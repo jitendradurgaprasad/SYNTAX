@@ -16,12 +16,15 @@
 - **Startup & Tray**: Launches on Windows startup and stays in the system tray. AI Chat and system-wide selection features unlock as soon as at least one API key is added.
 
 ## Option 1: Windows Desktop Installer (Next → Next → Finish)
-Build the standalone Windows Setup `.exe`:
+Download and run the standalone Windows installer directly from the **GitHub Releases** page (no Node.js required):
+- **[Download SYNTAX Setup 1.0.0.exe (GitHub Releases)](https://github.com/jitendradurgaprasad/SYNTAX/releases/latest)**
+
+Or build it locally:
 ```powershell
 npm install
 npm run build:installer
 ```
-This creates `dist/SYNTAX Setup 1.0.0.exe`, which you can double-click on any Windows PC to install SYNTAX with a standard **Next → Install → Finish** wizard (no Node.js required on the target PC).
+This creates `dist/SYNTAX Setup 1.0.0.exe`, which you can double-click on any Windows PC to install SYNTAX with a standard **Next → Install → Finish** wizard.
 
 ## Option 2: Run from Command Line
 ```powershell

@@ -220,6 +220,10 @@ function showSelectionPill(payload) {
     floatingTabs: store.getSettings().floatingTabs || []
   });
 
+  win.setAlwaysOnTop(true, 'screen-saver');
+  if (typeof win.moveTop === 'function') {
+    win.moveTop();
+  }
   if (typeof win.showInactive === 'function') {
     win.showInactive();
   } else {

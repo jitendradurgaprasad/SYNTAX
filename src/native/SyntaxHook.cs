@@ -96,6 +96,12 @@ namespace SyntaxHook
         [DllImport("user32.dll")]
         private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
+        [DllImport("user32.dll")]
+        private static extern uint MapVirtualKey(uint uCode, uint uMapType);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetClipboardSequenceNumber();
+
         private const uint KEYEVENTF_KEYUP = 0x0002;
 
         private static IntPtr _kbHook = IntPtr.Zero;
@@ -433,7 +439,7 @@ namespace SyntaxHook
                     }
 
                     var box = focused.Current.BoundingRectangle;
-                    if (!box.IsEmpty && box.Width > 0 && box.Height > 0 &&
+                    if (!box.IsEmpty && box.Width > 0 && box.Height > 0 && box.Height <= 220 &&
                         !double.IsInfinity(box.Left) && !double.IsInfinity(box.Top))
                     {
                         return new POINT { x = (int)Math.Round(box.Left), y = (int)Math.Round(box.Top) };
@@ -484,57 +490,85 @@ namespace SyntaxHook
             {
                 string prevText = null;
                 bool hadText = false;
-                try
+                for (int attempt = 0; attempt < 4; attempt++)
                 {
-                    if (Clipboard.ContainsText())
+                    try
                     {
-                        hadText = true;
-                        prevText = Clipboard.GetText();
+                        if (Clipboard.ContainsText())
+                        {
+                            hadText = true;
+                            prevText = Clipboard.GetText();
+                        }
+                        break;
                     }
-                    Clipboard.Clear();
+                    catch
+                    {
+                        Thread.Sleep(25);
+                    }
                 }
-                catch { }
 
+                uint seqBefore = GetClipboardSequenceNumber();
                 SendCtrlKey((byte)'C');
-                Thread.Sleep(110);
 
-                try
+                // Poll up to ~350ms for apps like PowerPoint/Word that populate the clipboard asynchronously
+                for (int i = 0; i < 10; i++)
                 {
-                    if (Clipboard.ContainsText())
+                    Thread.Sleep(35);
+                    if (GetClipboardSequenceNumber() == seqBefore) continue;
+                    try
                     {
-                        result = Clipboard.GetText();
+                        if (Clipboard.ContainsText())
+                        {
+                            result = Clipboard.GetText();
+                            break;
+                        }
+                    }
+                    catch
+                    {
+                        // Clipboard briefly locked by source app; retry next tick
                     }
                 }
-                catch { }
 
-                // Restore previous clipboard content
-                try
+                // Restore previous clipboard content if we changed it
+                if (GetClipboardSequenceNumber() != seqBefore)
                 {
-                    if (hadText && prevText != null)
+                    for (int attempt = 0; attempt < 4; attempt++)
                     {
-                        Clipboard.SetText(prevText);
-                    }
-                    else if (!hadText)
-                    {
-                        Clipboard.Clear();
+                        try
+                        {
+                            if (hadText && prevText != null)
+                            {
+                                Clipboard.SetText(prevText);
+                            }
+                            else if (!hadText)
+                            {
+                                Clipboard.Clear();
+                            }
+                            break;
+                        }
+                        catch
+                        {
+                            Thread.Sleep(25);
+                        }
                     }
                 }
-                catch { }
             });
             staThread.SetApartmentState(ApartmentState.STA);
             staThread.Start();
-            staThread.Join(600);
+            staThread.Join(1000);
             return result;
         }
 
         private static void SendCtrlKey(byte vk)
         {
             const byte VK_CTRL = 0x11;
-            keybd_event(VK_CTRL, 0, 0, UIntPtr.Zero);
-            keybd_event(vk, 0, 0, UIntPtr.Zero);
-            Thread.Sleep(15);
-            keybd_event(vk, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
-            keybd_event(VK_CTRL, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+            byte ctrlScan = (byte)MapVirtualKey(VK_CTRL, 0);
+            byte keyScan = (byte)MapVirtualKey(vk, 0);
+            keybd_event(VK_CTRL, ctrlScan, 0, UIntPtr.Zero);
+            keybd_event(vk, keyScan, 0, UIntPtr.Zero);
+            Thread.Sleep(20);
+            keybd_event(vk, keyScan, KEYEVENTF_KEYUP, UIntPtr.Zero);
+            keybd_event(VK_CTRL, ctrlScan, KEYEVENTF_KEYUP, UIntPtr.Zero);
         }
 
         private static void Emit(string json)

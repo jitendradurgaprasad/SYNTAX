@@ -14,14 +14,17 @@ let editingKeyId = null;
 let toastTimer = null;
 
 const PROVIDER_MODELS = {
-  gemini: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-2.5-pro'],
-  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it'],
-  openrouter: [
-    'meta-llama/llama-3.3-70b-instruct:free',
-    'google/gemma-2-9b-it:free',
-    'deepseek/deepseek-chat-v3-0324:free'
+  gemini: [
+    'gemini-flash-latest',
+    'gemini-3.8-flash',
+    'gemini-4-hydrogen',
+    'gemini-4-neon',
+    'gemini-pro-latest',
+    'gemini-2.5-flash'
   ],
-  openai: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini']
+  groq: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'],
+  openrouter: ['openrouter/free', 'meta-llama/llama-3.3-70b-instruct:free', 'google/gemma-2-9b-it:free'],
+  openai: ['gpt-5-mini', 'gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini']
 };
 
 const $ = (id) => document.getElementById(id);

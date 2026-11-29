@@ -107,7 +107,7 @@ class AiRouter {
     const { provider, key, model, baseUrl } = keyEntry;
 
     if (provider === 'gemini') {
-      return this._callGemini({ key, model: model || 'gemini-2.5-flash', messages, systemPrompt, temperature });
+      return this._callGemini({ key, model: model || 'gemini-flash-latest', messages, systemPrompt, temperature });
     }
 
     let endpoint = 'https://api.openai.com/v1/chat/completions';

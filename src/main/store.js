@@ -49,15 +49,15 @@ function detectProviderFromKey(rawKey) {
 function defaultModelForProvider(provider) {
   switch (provider) {
     case 'gemini':
-      return 'gemini-2.5-flash';
+      return 'gemini-flash-latest';
     case 'groq':
       return 'llama-3.3-70b-versatile';
     case 'openrouter':
-      return 'meta-llama/llama-3.3-70b-instruct:free';
+      return 'openrouter/free';
     case 'openai':
-      return 'gpt-4o-mini';
+      return 'gpt-5-mini';
     default:
-      return 'gemini-2.5-flash';
+      return 'gemini-flash-latest';
   }
 }
 

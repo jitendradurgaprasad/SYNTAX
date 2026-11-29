@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('syntaxAPI', {
 
   // Settings
   updateSettings: (patch) => ipcRenderer.invoke('syntax:updateSettings', patch),
+  openExternal: (url) => ipcRenderer.invoke('syntax:openExternal', url),
 
   // Selection Popup Actions
   popupExpand: () => ipcRenderer.send('syntax:popupExpand'),

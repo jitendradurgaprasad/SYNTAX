@@ -530,6 +530,13 @@ document.querySelectorAll('.nav-tab').forEach((tab) => {
   tab.addEventListener('click', () => setView(tab.dataset.view));
 });
 
+document.querySelectorAll('.external-link').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const url = btn.dataset.url;
+    if (url) window.syntaxAPI.openExternal(url);
+  });
+});
+
 $('gateAddBtn').addEventListener('click', async () => {
   const key = $('gateKeyInput').value.trim();
   const provider = $('gateProviderSelect').value;

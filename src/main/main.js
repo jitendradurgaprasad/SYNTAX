@@ -7,7 +7,8 @@ const {
   globalShortcut,
   screen,
   clipboard,
-  nativeImage
+  nativeImage,
+  shell
 } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
@@ -465,6 +466,13 @@ function registerIpc() {
     }
     broadcastState();
     return next;
+  });
+
+  ipcMain.handle('syntax:openExternal', (_, url) => {
+    if (typeof url === 'string' && /^https:\/\//i.test(url)) {
+      return shell.openExternal(url);
+    }
+    return false;
   });
 
   ipcMain.on('syntax:popupExpand', () => {

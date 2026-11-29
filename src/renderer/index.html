@@ -19,6 +19,7 @@
         <button class="nav-tab" data-view="docs">Document Studio</button>
         <button class="nav-tab" data-view="keys">API Keys</button>
         <button class="nav-tab" data-view="settings">Settings</button>
+        <button class="nav-tab" data-view="manual">User Manual</button>
       </nav>
 
       <div id="statusPill" class="status-pill">
@@ -250,6 +251,129 @@
                 <span class="kbd">Ctrl + Shift + Alt</span>
                 <span class="muted">or</span>
                 <span class="kbd">Ctrl + Shift + Alt + Space</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: USER MANUAL -->
+      <section id="view-manual" class="view">
+        <div class="scroll-view">
+          <div class="card">
+            <h3>SYNTAX Complete User Manual</h3>
+            <p class="muted">
+              Everything you need to use SYNTAX across your desktop—from the floating selection bar and global chat shortcut to Document Studio, customizable tabs, and getting free API keys.
+            </p>
+          </div>
+
+          <div class="card">
+            <h3>1. How to Get API Keys (Free &amp; Paid Sources)</h3>
+            <p class="muted" style="margin-bottom:14px;">
+              SYNTAX supports multiple keys at once. Add keys from any of the providers below—SYNTAX automatically detects the provider, rotates across all enabled keys, and switches to the next key if one hits a rate limit.
+            </p>
+
+            <div class="manual-grid" style="margin-top:0;">
+              <div class="key-row" style="flex-direction:column; align-items:flex-start; gap:8px; margin-top:0;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <strong>Google Gemini</strong>
+                  <span class="badge">AIza...</span>
+                  <span class="badge active">Free Tier</span>
+                </div>
+                <div class="muted">
+                  Sign in with a personal Gmail account, click <strong>Create API key</strong>, and choose <strong>Create API key in new project</strong>. Default model: <code>gemini-flash-latest</code>.
+                </div>
+                <button class="btn btn-primary btn-sm external-link" data-url="https://aistudio.google.com/apikey">Get Gemini API Key ↗</button>
+              </div>
+
+              <div class="key-row" style="flex-direction:column; align-items:flex-start; gap:8px; margin-top:0;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <strong>Groq Cloud</strong>
+                  <span class="badge">gsk_...</span>
+                  <span class="badge active">Fast Free Tier</span>
+                </div>
+                <div class="muted">
+                  Create a free Groq account and generate an API key—no credit card required. Great for ultra-fast responses with <code>llama-3.3-70b-versatile</code>.
+                </div>
+                <button class="btn btn-primary btn-sm external-link" data-url="https://console.groq.com/keys">Get Groq API Key ↗</button>
+              </div>
+
+              <div class="key-row" style="flex-direction:column; align-items:flex-start; gap:8px; margin-top:0;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <strong>OpenRouter</strong>
+                  <span class="badge">sk-or-...</span>
+                  <span class="badge active">Free Models</span>
+                </div>
+                <div class="muted">
+                  Generate an OpenRouter key to access zero-cost community models automatically via the <code>openrouter/free</code> router.
+                </div>
+                <button class="btn btn-primary btn-sm external-link" data-url="https://openrouter.ai/keys">Get OpenRouter API Key ↗</button>
+              </div>
+
+              <div class="key-row" style="flex-direction:column; align-items:flex-start; gap:8px; margin-top:0;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <strong>OpenAI / Custom</strong>
+                  <span class="badge">sk-...</span>
+                  <span class="badge">Paid / Custom</span>
+                </div>
+                <div class="muted">
+                  Create an OpenAI key (<code>gpt-5-mini</code>, <code>gpt-4.1-mini</code>) or connect any OpenAI-compatible endpoint by entering its Custom Base URL.
+                </div>
+                <button class="btn btn-primary btn-sm external-link" data-url="https://platform.openai.com/api-keys">Get OpenAI API Key ↗</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>2. Performing Every Action in SYNTAX</h3>
+            <div class="manual-grid">
+              <div class="manual-card">
+                <img class="manual-shot" src="../assets/manual/manual-selection.png" alt="Floating SYNTAX Bar" />
+                <div class="manual-body">
+                  <h4>Floating Selection Bar (Any App)</h4>
+                  <p>
+                    1. Highlight text or code in any app (Telegram, VS Code, Chrome, Word, Notepad).<br />
+                    2. Click the floating <strong>SYNTAX</strong> pill right above the first letter of the textbox.<br />
+                    3. Pick <strong>Syntax Correcting</strong>, <strong>Prompt Correcting</strong>, <strong>Coding Expert</strong>, or <strong>Other</strong>.<br />
+                    4. Click <strong>Replace Selection</strong> (auto-pastes back), <strong>Copy</strong>, or <strong>Open in Chat</strong>.
+                  </p>
+                </div>
+              </div>
+
+              <div class="manual-card">
+                <img class="manual-shot" src="../assets/manual/manual-chat.png" alt="AI Chat & Shortcut" />
+                <div class="manual-body">
+                  <h4>Global AI Chat (<span class="kbd">Ctrl + Shift + Alt</span>)</h4>
+                  <p>
+                    1. Press <strong>Ctrl + Shift + Alt</strong> (or <strong>Ctrl + Shift + Alt + Space</strong>) anywhere on Windows to open a <strong>new chat</strong>.<br />
+                    2. Switch between saved chats in the left sidebar or click <strong>✕</strong> to delete old ones.<br />
+                    3. Each reply shows which provider, model, and rotated API key answered.
+                  </p>
+                </div>
+              </div>
+
+              <div class="manual-card">
+                <img class="manual-shot" src="../assets/manual/manual-docs.png" alt="Document Studio" />
+                <div class="manual-body">
+                  <h4>Document Studio</h4>
+                  <p>
+                    1. Click <strong>+ New Document</strong> and type or paste your draft.<br />
+                    2. Highlight part of your text (or leave unselected for the whole document) and click <strong>Syntax Correcting</strong>, <strong>Prompt Correcting</strong>, <strong>Coding Expert</strong>, or <strong>Other…</strong>.<br />
+                    3. Click <strong>Save</strong> to keep documents stored locally; track live word and token counts at the bottom.
+                  </p>
+                </div>
+              </div>
+
+              <div class="manual-card">
+                <img class="manual-shot" src="../assets/manual/manual-keys.png" alt="Keys & Settings" />
+                <div class="manual-body">
+                  <h4>API Keys, Custom Tabs &amp; Tray</h4>
+                  <p>
+                    1. In <strong>API Keys</strong>, use <strong>Edit</strong>, <strong>Test</strong>, <strong>Disable</strong>, or <strong>Delete</strong> on any key.<br />
+                    2. In <strong>Settings → Floating SYNTAX Icon Tabs</strong>, rename tabs, edit their AI prompts, or add new tabs.<br />
+                    3. Closing the window keeps SYNTAX running in the <strong>Windows System Tray</strong> so shortcuts and text selection stay active.
+                  </p>
+                </div>
               </div>
             </div>
           </div>

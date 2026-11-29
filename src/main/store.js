@@ -2,13 +2,38 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+const DEFAULT_FLOATING_TABS = [
+  {
+    id: 'syntax_fix',
+    label: 'Syntax Correcting',
+    subtitle: 'Grammar & clean syntax',
+    prompt:
+      'You are SYNTAX, an expert grammar and syntax editor. Fix all grammatical, spelling, punctuation, and syntax mistakes in the user text while preserving its original meaning and intent. Return ONLY the corrected text with no preamble or quotes.'
+  },
+  {
+    id: 'low_token_prompt',
+    label: 'Prompt Correcting',
+    subtitle: 'Low-token AI prompt',
+    prompt:
+      'You are SYNTAX, a prompt compression and optimization specialist. Rewrite the user text into a highly efficient, low-token AI prompt that keeps every constraint, goal, and instruction crystal clear using minimal tokens. Return ONLY the optimized prompt.'
+  },
+  {
+    id: 'coding',
+    label: 'Coding Expert',
+    subtitle: 'Fix bugs & optimize code',
+    prompt:
+      'You are SYNTAX, an expert software engineer. Analyze the provided code, fix any syntax errors, bugs, or logical mistakes, and rewrite it to be clean, idiomatic, and maximally efficient while preserving behavior. Return ONLY the corrected, efficient code without extra prose.'
+  }
+];
+
 const DEFAULT_DATA = {
   apiKeys: [],
   chats: [],
   documents: [],
   settings: {
     launchOnStartup: true,
-    selectionAssistantEnabled: true
+    selectionAssistantEnabled: true,
+    floatingTabs: DEFAULT_FLOATING_TABS
   }
 };
 
@@ -53,7 +78,11 @@ class SyntaxStore {
           documents: Array.isArray(parsed.documents) ? parsed.documents : [],
           settings: {
             ...DEFAULT_DATA.settings,
-            ...(parsed.settings || {})
+            ...(parsed.settings || {}),
+            floatingTabs:
+              Array.isArray(parsed.settings?.floatingTabs) && parsed.settings.floatingTabs.length > 0
+                ? parsed.settings.floatingTabs
+                : JSON.parse(JSON.stringify(DEFAULT_FLOATING_TABS))
           }
         };
       }
@@ -229,5 +258,6 @@ class SyntaxStore {
 module.exports = {
   SyntaxStore,
   detectProviderFromKey,
-  defaultModelForProvider
+  defaultModelForProvider,
+  DEFAULT_FLOATING_TABS
 };

@@ -64,10 +64,10 @@
               <div class="manual-body">
                 <h4>1. System-Wide Text Selection Assistant</h4>
                 <p>
-                  Highlight any text in <strong>any Windows app</strong> (Telegram, Chrome, Word, Notepad). The floating
+                  Highlight any text or code in <strong>any Windows app</strong> (Telegram, VS Code, Chrome, Notepad). The floating
                   <strong>SYNTAX</strong> pill appears right above the first letter of the textbox—click it to run
-                  <strong>Syntax Fixing</strong>, <strong>Efficient Prompt Making</strong>, <strong>Writing for College</strong>,
-                  <strong>Writing for Professional</strong>, or <strong>Other</strong>, then click <strong>Replace Selection</strong> or <strong>Copy</strong>.
+                  <strong>Syntax Correcting</strong>, <strong>Prompt Correcting</strong>, <strong>Coding Expert</strong>,
+                  or <strong>Other</strong>, then click <strong>Replace Selection</strong> or <strong>Copy</strong>.
                 </p>
               </div>
             </div>
@@ -141,10 +141,9 @@
         <div class="doc-main">
           <div class="doc-toolbar">
             <span class="muted" style="margin-right:4px;">AI Rewrite:</span>
-            <button class="btn btn-sm doc-ai-btn" data-mode="syntax_fix">Syntax Fixing</button>
-            <button class="btn btn-sm doc-ai-btn" data-mode="low_token_prompt">Efficient Prompt (Low-Token)</button>
-            <button class="btn btn-sm doc-ai-btn" data-mode="college">College Writing</button>
-            <button class="btn btn-sm doc-ai-btn" data-mode="professional">Professional</button>
+            <button class="btn btn-sm doc-ai-btn" data-mode="syntax_fix">Syntax Correcting</button>
+            <button class="btn btn-sm doc-ai-btn" data-mode="low_token_prompt">Prompt Correcting</button>
+            <button class="btn btn-sm doc-ai-btn" data-mode="coding">Coding Expert</button>
             <button class="btn btn-sm" id="docOtherToggleBtn">Other…</button>
             <span id="docAiStatus" class="muted" style="margin-left:auto;"></span>
           </div>
@@ -224,6 +223,19 @@
                 <div class="muted">Shows the floating SYNTAX logo &amp; dropdown whenever you select text anywhere on your desktop (active once an API key is added).</div>
               </div>
               <input id="settingSelection" type="checkbox" style="width:18px; height:18px; accent-color:var(--accent);" />
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Floating SYNTAX Icon Tabs</h3>
+            <p class="muted" style="margin-bottom:12px;">
+              Customize the action tabs shown inside the floating <strong>SYNTAX</strong> dropdown when you select text anywhere (the <strong>Other</strong> custom input tab is always included).
+            </p>
+            <div id="floatingTabsEditor" style="display:flex; flex-direction:column; gap:10px;"></div>
+            <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+              <button id="addFloatingTabBtn" class="btn btn-sm">+ Add Tab</button>
+              <button id="resetFloatingTabsBtn" class="btn btn-sm">Reset Defaults</button>
+              <button id="saveFloatingTabsBtn" class="btn btn-primary btn-sm" style="margin-left:auto;">Save Tabs</button>
             </div>
           </div>
 

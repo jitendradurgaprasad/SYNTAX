@@ -66,10 +66,9 @@ app.whenReady().then(async () => {
           <span style="color:#94a3b8;">✕</span>
         </div>
         <div class="opts">
-          <div class="opt hl"><span>Syntax Fixing</span><span class="sub">Grammar &amp; clean syntax</span></div>
-          <div class="opt"><span>Efficient Prompt Making</span><span class="sub">Low-token AI prompt</span></div>
-          <div class="opt"><span>Writing for College</span><span class="sub">Academic style</span></div>
-          <div class="opt"><span>Writing for Professional</span><span class="sub">Executive tone</span></div>
+          <div class="opt hl"><span>Syntax Correcting</span><span class="sub">Grammar &amp; clean syntax</span></div>
+          <div class="opt"><span>Prompt Correcting</span><span class="sub">Low-token AI prompt</span></div>
+          <div class="opt"><span>Coding Expert</span><span class="sub">Fix bugs &amp; optimize code</span></div>
           <div class="opt"><span>Other</span><span class="sub">Type your own purpose</span></div>
         </div>
       </div>
@@ -143,10 +142,10 @@ app.whenReady().then(async () => {
           </aside>
           <div class="doc-main">
             <div class="doc-toolbar" style="padding:8px 12px; gap:5px;">
-              <button class="btn btn-sm" style="font-size:11px;">Syntax Fixing</button>
-              <button class="btn btn-sm" style="font-size:11px;">Efficient Prompt</button>
-              <button class="btn btn-sm" style="font-size:11px;">College</button>
-              <button class="btn btn-sm" style="font-size:11px;">Professional</button>
+              <button class="btn btn-sm" style="font-size:11px;">Syntax Correcting</button>
+              <button class="btn btn-sm" style="font-size:11px;">Prompt Correcting</button>
+              <button class="btn btn-sm" style="font-size:11px;">Coding Expert</button>
+              <button class="btn btn-sm" style="font-size:11px;">Other…</button>
             </div>
             <div class="doc-title-row" style="padding:10px 14px 0;"><input class="doc-title-input" style="font-size:16px;" value="Project Proposal" /></div>
             <textarea class="doc-editor" style="padding:10px 14px; font-size:13px;">Our AI writing assistant helps teams draft clear, mistake-free documents and optimized prompts in seconds.</textarea>

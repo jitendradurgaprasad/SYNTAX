@@ -1,11 +1,50 @@
-let payload = { text: '', hwnd: 0 };
+let payload = { text: '', hwnd: 0, floatingTabs: [] };
 let latestResult = '';
+
+const DEFAULT_TABS = [
+  { id: 'syntax_fix', label: 'Syntax Correcting', subtitle: 'Grammar & clean syntax', prompt: '' },
+  { id: 'low_token_prompt', label: 'Prompt Correcting', subtitle: 'Low-token AI prompt', prompt: '' },
+  { id: 'coding', label: 'Coding Expert', subtitle: 'Fix bugs & optimize code', prompt: '' }
+];
 
 const $ = (id) => document.getElementById(id);
 
+function renderOptions(tabs) {
+  const list = $('optionsList');
+  list.innerHTML = '';
+
+  const activeTabs = Array.isArray(tabs) && tabs.length > 0 ? tabs : DEFAULT_TABS;
+  for (const tab of activeTabs) {
+    const btn = document.createElement('button');
+    btn.className = 'opt-btn';
+    const titleSpan = document.createElement('span');
+    titleSpan.textContent = tab.label || 'Action';
+    const subSpan = document.createElement('span');
+    subSpan.className = 'opt-sub';
+    subSpan.textContent = tab.subtitle || '';
+    btn.appendChild(titleSpan);
+    btn.appendChild(subSpan);
+    btn.addEventListener('click', () => runTransform(tab.id || 'custom', '', tab.prompt || ''));
+    list.appendChild(btn);
+  }
+
+  // Always include the 4th "Other" custom input option
+  const otherBtn = document.createElement('button');
+  otherBtn.className = 'opt-btn';
+  otherBtn.innerHTML = '<span>Other</span><span class="opt-sub">Type your own purpose</span>';
+  otherBtn.addEventListener('click', () => {
+    $('otherBox').classList.toggle('open');
+    if ($('otherBox').classList.contains('open')) {
+      $('otherInput').focus();
+    }
+  });
+  list.appendChild(otherBtn);
+}
+
 function resetToPill(data) {
-  payload = data || { text: '', hwnd: 0 };
+  payload = data || { text: '', hwnd: 0, floatingTabs: [] };
   latestResult = '';
+  renderOptions(payload.floatingTabs);
   $('pill').style.display = 'inline-flex';
   $('panel').classList.remove('open');
   $('optionsList').style.display = 'flex';
@@ -22,7 +61,7 @@ function showOptionsView() {
   $('resultBox').classList.remove('open');
 }
 
-async function runTransform(mode, customInstruction = '') {
+async function runTransform(mode, customInstruction = '', customPrompt = '') {
   $('optionsList').style.display = 'none';
   $('otherBox').classList.remove('open');
   $('loadingBox').style.display = 'block';
@@ -32,7 +71,8 @@ async function runTransform(mode, customInstruction = '') {
     const res = await window.syntaxAPI.transformText({
       text: payload.text,
       mode,
-      customInstruction
+      customInstruction,
+      customPrompt
     });
     latestResult = res.text;
     $('resultText').textContent = res.text;
@@ -55,17 +95,6 @@ $('pill').addEventListener('click', () => {
 
 $('closeBtn').addEventListener('click', () => {
   window.syntaxAPI.popupDismiss();
-});
-
-document.querySelectorAll('.opt-btn[data-mode]').forEach((btn) => {
-  btn.addEventListener('click', () => runTransform(btn.dataset.mode));
-});
-
-$('otherBtn').addEventListener('click', () => {
-  $('otherBox').classList.toggle('open');
-  if ($('otherBox').classList.contains('open')) {
-    $('otherInput').focus();
-  }
 });
 
 $('otherRunBtn').addEventListener('click', () => {
@@ -101,3 +130,12 @@ $('backBtn').addEventListener('click', showOptionsView);
 window.syntaxAPI.onSelectionPayload((data) => {
   resetToPill(data);
 });
+
+window.syntaxAPI.onStateChanged((state) => {
+  if (state?.settings?.floatingTabs) {
+    payload.floatingTabs = state.settings.floatingTabs;
+    renderOptions(payload.floatingTabs);
+  }
+});
+
+renderOptions(DEFAULT_TABS);

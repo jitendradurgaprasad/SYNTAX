@@ -3,10 +3,8 @@ const TRANSFORM_PROMPTS = {
     'You are SYNTAX, an expert grammar and syntax editor. Fix all grammatical, spelling, punctuation, and syntax mistakes in the user text while preserving its original meaning and intent. Return ONLY the corrected text with no preamble or quotes.',
   low_token_prompt:
     'You are SYNTAX, a prompt compression and optimization specialist. Rewrite the user text into a highly efficient, low-token AI prompt that keeps every constraint, goal, and instruction crystal clear using minimal tokens. Return ONLY the optimized prompt.',
-  college:
-    'You are SYNTAX, an academic writing assistant. Rewrite the user text in a clear, well-structured, college-level academic style suitable for essays, research, or assignments. Return ONLY the rewritten text.',
-  professional:
-    'You are SYNTAX, an executive communication editor. Rewrite the user text in a polished, concise, professional business tone suitable for workplace emails, proposals, or reports. Return ONLY the rewritten text.',
+  coding:
+    'You are SYNTAX, an expert software engineer. Analyze the provided code, fix any syntax errors, bugs, or logical mistakes, and rewrite it to be clean, idiomatic, and maximally efficient while preserving behavior. Return ONLY the corrected, efficient code without extra prose.',
   custom:
     'You are SYNTAX, an intelligent writing and editing assistant. Follow the user instruction precisely on the provided text. Return ONLY the resulting text unless explanation is requested.'
 };
@@ -82,8 +80,8 @@ class AiRouter {
     throw new Error(`All ${candidates.length} configured API key(s) failed:\n• ${errors.join('\n• ')}`);
   }
 
-  async transformText({ text, mode, customInstruction }) {
-    const systemPrompt = TRANSFORM_PROMPTS[mode] || TRANSFORM_PROMPTS.custom;
+  async transformText({ text, mode, customInstruction, customPrompt }) {
+    const systemPrompt = customPrompt || TRANSFORM_PROMPTS[mode] || TRANSFORM_PROMPTS.custom;
     let userPrompt = text;
     if (mode === 'custom' && customInstruction) {
       userPrompt = `Instruction: ${customInstruction.trim()}\n\nText:\n${text}`;
@@ -91,7 +89,7 @@ class AiRouter {
     return this.complete({
       systemPrompt,
       messages: [{ role: 'user', content: userPrompt }],
-      temperature: mode === 'syntax_fix' || mode === 'low_token_prompt' ? 0.2 : 0.45
+      temperature: mode === 'syntax_fix' || mode === 'low_token_prompt' || mode === 'coding' ? 0.2 : 0.45
     });
   }
 

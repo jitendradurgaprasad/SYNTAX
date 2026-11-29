@@ -433,9 +433,84 @@ function renderKeys() {
   }
 }
 
+const DEFAULT_FLOATING_TABS = [
+  {
+    id: 'syntax_fix',
+    label: 'Syntax Correcting',
+    subtitle: 'Grammar & clean syntax',
+    prompt:
+      'You are SYNTAX, an expert grammar and syntax editor. Fix all grammatical, spelling, punctuation, and syntax mistakes in the user text while preserving its original meaning and intent. Return ONLY the corrected text with no preamble or quotes.'
+  },
+  {
+    id: 'low_token_prompt',
+    label: 'Prompt Correcting',
+    subtitle: 'Low-token AI prompt',
+    prompt:
+      'You are SYNTAX, a prompt compression and optimization specialist. Rewrite the user text into a highly efficient, low-token AI prompt that keeps every constraint, goal, and instruction crystal clear using minimal tokens. Return ONLY the optimized prompt.'
+  },
+  {
+    id: 'coding',
+    label: 'Coding Expert',
+    subtitle: 'Fix bugs & optimize code',
+    prompt:
+      'You are SYNTAX, an expert software engineer. Analyze the provided code, fix any syntax errors, bugs, or logical mistakes, and rewrite it to be clean, idiomatic, and maximally efficient while preserving behavior. Return ONLY the corrected, efficient code without extra prose.'
+  }
+];
+
+let draftFloatingTabs = [];
+
+function renderFloatingTabsEditor() {
+  const container = $('floatingTabsEditor');
+  if (!container) return;
+  container.innerHTML = '';
+
+  draftFloatingTabs.forEach((tab, idx) => {
+    const box = document.createElement('div');
+    box.className = 'key-row';
+    box.style.flexDirection = 'column';
+    box.style.alignItems = 'stretch';
+    box.style.gap = '8px';
+    box.innerHTML = `
+      <div class="grid-2">
+        <input class="input tab-label-input" type="text" placeholder="Tab Name (e.g. Coding Expert)" />
+        <input class="input tab-sub-input" type="text" placeholder="Short subtitle (e.g. Fix bugs & optimize)" />
+      </div>
+      <div style="display:flex; gap:8px; align-items:flex-start;">
+        <textarea class="textarea tab-prompt-input" rows="2" placeholder="AI instruction for this tab..."></textarea>
+        <button class="btn btn-sm del-tab-btn" style="color:var(--danger); flex-shrink:0;" title="Remove tab">Delete</button>
+      </div>
+    `;
+
+    const labelEl = box.querySelector('.tab-label-input');
+    const subEl = box.querySelector('.tab-sub-input');
+    const promptEl = box.querySelector('.tab-prompt-input');
+
+    labelEl.value = tab.label || '';
+    subEl.value = tab.subtitle || '';
+    promptEl.value = tab.prompt || '';
+
+    labelEl.addEventListener('input', (e) => (draftFloatingTabs[idx].label = e.target.value));
+    subEl.addEventListener('input', (e) => (draftFloatingTabs[idx].subtitle = e.target.value));
+    promptEl.addEventListener('input', (e) => (draftFloatingTabs[idx].prompt = e.target.value));
+
+    box.querySelector('.del-tab-btn').addEventListener('click', () => {
+      draftFloatingTabs.splice(idx, 1);
+      renderFloatingTabsEditor();
+    });
+
+    container.appendChild(box);
+  });
+}
+
 function renderSettings() {
   $('settingStartup').checked = !!appState.settings.launchOnStartup;
   $('settingSelection').checked = !!appState.settings.selectionAssistantEnabled;
+  const sourceTabs =
+    Array.isArray(appState.settings.floatingTabs) && appState.settings.floatingTabs.length > 0
+      ? appState.settings.floatingTabs
+      : DEFAULT_FLOATING_TABS;
+  draftFloatingTabs = JSON.parse(JSON.stringify(sourceTabs));
+  renderFloatingTabsEditor();
 }
 
 function renderAll() {
@@ -566,6 +641,39 @@ $('settingStartup').addEventListener('change', (e) => {
 
 $('settingSelection').addEventListener('change', (e) => {
   window.syntaxAPI.updateSettings({ selectionAssistantEnabled: e.target.checked });
+});
+
+$('addFloatingTabBtn').addEventListener('click', () => {
+  draftFloatingTabs.push({
+    id: 'custom_' + Date.now(),
+    label: 'Custom Action',
+    subtitle: 'Custom AI rewrite',
+    prompt: 'Rewrite the provided text clearly and concisely. Return ONLY the rewritten text.'
+  });
+  renderFloatingTabsEditor();
+});
+
+$('resetFloatingTabsBtn').addEventListener('click', async () => {
+  draftFloatingTabs = JSON.parse(JSON.stringify(DEFAULT_FLOATING_TABS));
+  await window.syntaxAPI.updateSettings({ floatingTabs: draftFloatingTabs });
+  renderFloatingTabsEditor();
+  showToast('Floating SYNTAX tabs reset to defaults.', 'success');
+});
+
+$('saveFloatingTabsBtn').addEventListener('click', async () => {
+  const cleaned = draftFloatingTabs
+    .map((t, i) => ({
+      id: t.id || `custom_${i}`,
+      label: (t.label || '').trim() || `Action ${i + 1}`,
+      subtitle: (t.subtitle || '').trim(),
+      prompt: (t.prompt || '').trim() || 'Follow the user instruction precisely.'
+    }));
+  if (cleaned.length === 0) {
+    showToast('Keep at least one action tab.', 'error');
+    return;
+  }
+  await window.syntaxAPI.updateSettings({ floatingTabs: cleaned });
+  showToast('Floating SYNTAX tabs saved!', 'success');
 });
 
 // IPC listeners

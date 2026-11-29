@@ -64,6 +64,9 @@ function broadcastState() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('syntax:stateChanged', state);
   }
+  if (popupWindow && !popupWindow.isDestroyed()) {
+    popupWindow.webContents.send('syntax:stateChanged', state);
+  }
   syncHookSelectionState();
   updateTrayMenu();
 }
@@ -212,7 +215,8 @@ function showSelectionPill(payload) {
     text: payload.text,
     hwnd: currentSelectionHwnd,
     x: pos.x,
-    y: pos.y
+    y: pos.y,
+    floatingTabs: store.getSettings().floatingTabs || []
   });
 
   if (typeof win.showInactive === 'function') {

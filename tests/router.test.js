@@ -66,6 +66,18 @@ async function runTests() {
     const doc = store.saveDocument({ title: 'Essay', content: 'Draft text' });
     assert.strictEqual(store.getDocuments()[0].id, doc.id);
 
+    // 5. Coding mode & editable floatingTabs settings
+    assert.strictEqual(store.getSettings().floatingTabs.length, 3);
+    const codingRes = await router.transformText({
+      text: 'for(var i=0;i<arr.length;i++){}',
+      mode: 'coding'
+    });
+    assert.strictEqual(codingRes.text, 'Fixed syntax output.');
+
+    const customTabs = [{ id: 't1', label: 'My Tab', subtitle: 'Sub', prompt: 'Be concise.' }];
+    store.updateSettings({ floatingTabs: customTabs });
+    assert.strictEqual(store.getSettings().floatingTabs[0].label, 'My Tab');
+
     console.log('All SYNTAX store & multi-key router tests passed!');
   } finally {
     if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);

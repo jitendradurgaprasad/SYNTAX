@@ -356,13 +356,16 @@ html, body {
 .gate-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(11, 14, 23, 0.94);
+  background: rgba(11, 14, 23, 0.96);
   backdrop-filter: blur(8px);
   display: none;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  overflow-y: auto;
   z-index: 20;
-  padding: 24px;
+  padding: 28px 24px 40px;
+  gap: 24px;
 }
 
 .gate-overlay.visible {
@@ -371,12 +374,79 @@ html, body {
 
 .gate-card {
   width: 100%;
-  max-width: 480px;
+  max-width: 540px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   border-radius: 16px;
-  padding: 28px;
+  padding: 24px 28px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  flex-shrink: 0;
+}
+
+.manual-section {
+  width: 100%;
+  max-width: 980px;
+}
+
+.manual-heading {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.manual-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+
+@media (max-width: 780px) {
+  .manual-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.manual-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.manual-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+}
+
+.manual-shot {
+  width: 100%;
+  height: 210px;
+  object-fit: cover;
+  object-position: top center;
+  background: #090d16;
+  border-bottom: 1px solid var(--border);
+  display: block;
+}
+
+.manual-body {
+  padding: 14px 16px 16px;
+}
+
+.manual-body h4 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: #fff;
+}
+
+.manual-body p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
 }
 
 .gate-card h2 {

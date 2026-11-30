@@ -45,7 +45,7 @@ async function runTests() {
     const router = new AiRouter(store, mockFetch);
     const res = await router.transformText({
       text: 'helo wrld',
-      mode: 'syntax_fix'
+      mode: 'low_token_prompt'
     });
 
     assert.strictEqual(res.text, 'Fixed syntax output.');

@@ -14,6 +14,7 @@ let editingKeyId = null;
 let toastTimer = null;
 
 const PROVIDER_MODELS = {
+  groq: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'],
   gemini: [
     'gemini-flash-latest',
     'gemini-3.8-flash',
@@ -21,10 +22,7 @@ const PROVIDER_MODELS = {
     'gemini-4-neon',
     'gemini-pro-latest',
     'gemini-2.5-flash'
-  ],
-  groq: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'],
-  openrouter: ['openrouter/free', 'meta-llama/llama-3.3-70b-instruct:free', 'google/gemma-2-9b-it:free'],
-  openai: ['gpt-5-mini', 'gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini']
+  ]
 };
 
 const $ = (id) => document.getElementById(id);
@@ -42,10 +40,8 @@ function showToast(msg, type = 'info') {
 
 function detectProviderClient(rawKey) {
   const k = (rawKey || '').trim();
-  if (k.startsWith('AIza')) return 'gemini';
   if (k.startsWith('gsk_')) return 'groq';
-  if (k.startsWith('sk-or-')) return 'openrouter';
-  if (k.startsWith('sk-')) return 'openai';
+  if (k.startsWith('AIza')) return 'gemini';
   return 'gemini';
 }
 
@@ -369,10 +365,8 @@ function renderKeys() {
         </div>
         <div class="grid-2">
           <select class="select edit-provider">
-            <option value="gemini">Google Gemini</option>
             <option value="groq">Groq (Free Tier)</option>
-            <option value="openrouter">OpenRouter</option>
-            <option value="openai">OpenAI / Custom</option>
+            <option value="gemini">Google Gemini</option>
           </select>
           <select class="select edit-model-select"></select>
         </div>
@@ -610,7 +604,6 @@ function syncAddKeyModelOptions() {
   const provider = $('newKeyProvider').value;
   populateModelSelect($('newKeyModelSelect'), provider, '');
   $('newKeyModelCustom').style.display = $('newKeyModelSelect').value === '__custom__' ? 'block' : 'none';
-  $('newKeyBaseUrl').style.display = provider === 'openai' ? 'block' : 'none';
 }
 
 $('newKeyProvider').addEventListener('change', syncAddKeyModelOptions);
@@ -630,14 +623,12 @@ $('addKeyBtn').addEventListener('click', async () => {
   const provider = $('newKeyProvider').value;
   const selModel = $('newKeyModelSelect').value;
   const model = selModel === '__custom__' ? $('newKeyModelCustom').value.trim() : selModel;
-  const baseUrl = $('newKeyBaseUrl').value.trim();
 
   try {
-    await window.syntaxAPI.addApiKey({ key, label, provider, model, baseUrl });
+    await window.syntaxAPI.addApiKey({ key, label, provider, model });
     $('newKeyValue').value = '';
     $('newKeyLabel').value = '';
     $('newKeyModelCustom').value = '';
-    $('newKeyBaseUrl').value = '';
     syncAddKeyModelOptions();
     showToast('API key added!', 'success');
   } catch (err) {

@@ -39,23 +39,16 @@ const DEFAULT_DATA = {
 
 function detectProviderFromKey(rawKey) {
   const k = (rawKey || '').trim();
-  if (k.startsWith('AIza')) return 'gemini';
   if (k.startsWith('gsk_')) return 'groq';
-  if (k.startsWith('sk-or-')) return 'openrouter';
-  if (k.startsWith('sk-')) return 'openai';
+  if (k.startsWith('AIza')) return 'gemini';
   return 'gemini';
 }
 
 function defaultModelForProvider(provider) {
   switch (provider) {
-    case 'gemini':
-      return 'gemini-flash-latest';
     case 'groq':
       return 'llama-3.3-70b-versatile';
-    case 'openrouter':
-      return 'openrouter/free';
-    case 'openai':
-      return 'gpt-5-mini';
+    case 'gemini':
     default:
       return 'gemini-flash-latest';
   }
@@ -121,19 +114,21 @@ class SyntaxStore {
     return this.data.apiKeys;
   }
 
-  addApiKey({ label, key, provider, model, baseUrl }) {
+  addApiKey({ label, key, provider, model }) {
     const cleanKey = (key || '').trim();
     if (!cleanKey) {
       throw new Error('API key cannot be empty.');
     }
     const resolvedProvider = provider && provider !== 'auto' ? provider : detectProviderFromKey(cleanKey);
+    if (resolvedProvider !== 'gemini' && resolvedProvider !== 'groq') {
+      throw new Error('Only Groq or Gemini API keys are currently supported.');
+    }
     const entry = {
       id: crypto.randomUUID(),
       label: (label || '').trim() || `${resolvedProvider.toUpperCase()} Key ${this.data.apiKeys.length + 1}`,
       provider: resolvedProvider,
       key: cleanKey,
       model: (model || '').trim() || defaultModelForProvider(resolvedProvider),
-      baseUrl: (baseUrl || '').trim() || '',
       enabled: true,
       status: 'ready',
       cooldownUntil: 0,

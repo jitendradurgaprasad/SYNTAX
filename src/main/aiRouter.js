@@ -116,22 +116,23 @@ class AiRouter {
   }
 
   async _callProvider(keyEntry, { messages, systemPrompt, temperature }) {
-    const { provider, key, model, baseUrl } = keyEntry;
+    const { provider, key, model } = keyEntry;
 
     if (provider === 'gemini') {
       return this._callGemini({ key, model: model || 'gemini-flash-latest', messages, systemPrompt, temperature });
     }
-
-    let endpoint = 'https://api.openai.com/v1/chat/completions';
     if (provider === 'groq') {
-      endpoint = 'https://api.groq.com/openai/v1/chat/completions';
-    } else if (provider === 'openrouter') {
-      endpoint = 'https://openrouter.ai/api/v1/chat/completions';
-    } else if (baseUrl) {
-      endpoint = baseUrl.endsWith('/chat/completions') ? baseUrl : `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
+      return this._callOpenAICompat({
+        endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+        key,
+        model: model || 'llama-3.3-70b-versatile',
+        messages,
+        systemPrompt,
+        temperature
+      });
     }
 
-    return this._callOpenAICompat({ endpoint, key, model, messages, systemPrompt, temperature });
+    throw new Error(`Unsupported provider "${provider}". Only Groq or Gemini API keys are supported.`);
   }
 
   async _callGemini({ key, model, messages, systemPrompt, temperature }) {

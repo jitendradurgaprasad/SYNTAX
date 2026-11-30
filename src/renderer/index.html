@@ -34,19 +34,17 @@
         <div class="gate-card">
           <h2>Welcome to SYNTAX</h2>
           <p>
-            Insert your Gemini API key (or any free key from Groq, OpenRouter, or OpenAI) to unlock the
+            Insert your <strong>Groq</strong> or <strong>Gemini</strong> API key to unlock the
             <strong>AI Chatbot</strong> and <strong>System-Wide Text Selection Assistant</strong>.
-            You can add multiple keys so SYNTAX rotates them automatically without interruption.
+            Only Groq or Gemini API keys are currently supported—you can add multiple keys from both so SYNTAX rotates them automatically without interruption.
           </p>
           <div style="display:flex; flex-direction:column; gap:10px;">
-            <input id="gateKeyInput" class="input" type="password" placeholder="Paste API key (e.g. AIza..., gsk_..., sk-or-...)" />
+            <input id="gateKeyInput" class="input" type="password" placeholder="Paste Groq (gsk_...) or Gemini (AIza...) API key" />
             <div class="grid-2">
               <select id="gateProviderSelect" class="select">
                 <option value="auto">Auto-detect Provider</option>
-                <option value="gemini">Google Gemini</option>
                 <option value="groq">Groq (Free Tier)</option>
-                <option value="openrouter">OpenRouter</option>
-                <option value="openai">OpenAI / Compatible</option>
+                <option value="gemini">Google Gemini</option>
               </select>
               <input id="gateLabelInput" class="input" type="text" placeholder="Label (optional)" />
             </div>
@@ -100,8 +98,8 @@
               <div class="manual-body">
                 <h4>4. Multi-Key Auto-Rotation Pool</h4>
                 <p>
-                  Add multiple free API keys (<strong>Gemini</strong>, <strong>Groq</strong>, <strong>OpenRouter</strong>, or <strong>OpenAI</strong>)
-                  in the <strong>API Keys</strong> tab. SYNTAX distributes requests across all enabled keys and automatically fails over if any key hits a rate limit.
+                  Only <strong>Groq</strong> or <strong>Gemini</strong> API keys can be used. Add multiple keys in the
+                  <strong>API Keys</strong> tab—SYNTAX prioritizes Groq for instant syntax &amp; coding replies and rotates across your enabled keys automatically.
                 </p>
               </div>
             </div>
@@ -172,27 +170,24 @@
       <section id="view-keys" class="view">
         <div class="scroll-view">
           <div class="card">
-            <h3>Multi-Key API Pool</h3>
+            <h3>Multi-Key API Pool (Groq &amp; Gemini Only)</h3>
             <p class="muted">
-              Add one or more API keys (Gemini, Groq, OpenRouter, OpenAI). SYNTAX automatically distributes requests across all enabled keys and fails over instantly if any key hits a rate limit.
+              Only <strong>Groq</strong> or <strong>Gemini</strong> API keys can be used. Add one or more keys—SYNTAX prioritizes Groq for instant syntax &amp; coding replies, rotates across all enabled keys, and fails over instantly if any key hits a rate limit.
             </p>
             <div style="display:flex; flex-direction:column; gap:10px; margin-top:14px;">
               <div class="grid-2">
-                <input id="newKeyValue" class="input" type="password" placeholder="API Key (AIza..., gsk_..., sk-or-...)" />
-                <input id="newKeyLabel" class="input" type="text" placeholder="Label (e.g. Gemini Key 1)" />
+                <input id="newKeyValue" class="input" type="password" placeholder="API Key (gsk_... for Groq, AIza... for Gemini)" />
+                <input id="newKeyLabel" class="input" type="text" placeholder="Label (e.g. Groq Key 1)" />
               </div>
               <div class="grid-2">
                 <select id="newKeyProvider" class="select">
                   <option value="auto">Auto-detect Provider</option>
-                  <option value="gemini">Google Gemini</option>
                   <option value="groq">Groq (Free Tier)</option>
-                  <option value="openrouter">OpenRouter</option>
-                  <option value="openai">OpenAI / Custom</option>
+                  <option value="gemini">Google Gemini</option>
                 </select>
                 <select id="newKeyModelSelect" class="select"></select>
               </div>
               <input id="newKeyModelCustom" class="input" type="text" placeholder="Enter custom model ID" style="display:none;" />
-              <input id="newKeyBaseUrl" class="input" type="text" placeholder="Custom Base URL (only for OpenAI-compatible endpoints)" style="display:none;" />
               <div>
                 <button id="addKeyBtn" class="btn btn-primary">Add API Key</button>
               </div>
@@ -268,12 +263,24 @@
           </div>
 
           <div class="card">
-            <h3>1. How to Get API Keys (Free &amp; Paid Sources)</h3>
+            <h3>1. How to Get API Keys (Groq &amp; Gemini Only)</h3>
             <p class="muted" style="margin-bottom:14px;">
-              SYNTAX supports multiple keys at once. Add keys from any of the providers below—SYNTAX automatically detects the provider, rotates across all enabled keys, and switches to the next key if one hits a rate limit.
+              Only <strong>Groq</strong> or <strong>Gemini</strong> API keys can be used in SYNTAX. Add keys from either or both sources—SYNTAX prioritizes Groq for instant syntax &amp; coding replies and rotates across your enabled keys automatically.
             </p>
 
             <div class="manual-grid" style="margin-top:0;">
+              <div class="key-row" style="flex-direction:column; align-items:flex-start; gap:8px; margin-top:0;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <strong>Groq Cloud</strong>
+                  <span class="badge">gsk_...</span>
+                  <span class="badge active">Fast Free Tier</span>
+                </div>
+                <div class="muted">
+                  Create a free Groq account and generate an API key—no credit card required. Prioritized for instant syntax &amp; coding replies with <code>llama-3.3-70b-versatile</code>.
+                </div>
+                <button class="btn btn-primary btn-sm external-link" data-url="https://console.groq.com/keys">Get Groq API Key ↗</button>
+              </div>
+
               <div class="key-row" style="flex-direction:column; align-items:flex-start; gap:8px; margin-top:0;">
                 <div style="display:flex; align-items:center; gap:8px;">
                   <strong>Google Gemini</strong>
@@ -284,42 +291,6 @@
                   Sign in with a personal Gmail account, click <strong>Create API key</strong>, and choose <strong>Create API key in new project</strong>. Default model: <code>gemini-flash-latest</code>.
                 </div>
                 <button class="btn btn-primary btn-sm external-link" data-url="https://aistudio.google.com/apikey">Get Gemini API Key ↗</button>
-              </div>
-
-              <div class="key-row" style="flex-direction:column; align-items:flex-start; gap:8px; margin-top:0;">
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <strong>Groq Cloud</strong>
-                  <span class="badge">gsk_...</span>
-                  <span class="badge active">Fast Free Tier</span>
-                </div>
-                <div class="muted">
-                  Create a free Groq account and generate an API key—no credit card required. Great for ultra-fast responses with <code>llama-3.3-70b-versatile</code>.
-                </div>
-                <button class="btn btn-primary btn-sm external-link" data-url="https://console.groq.com/keys">Get Groq API Key ↗</button>
-              </div>
-
-              <div class="key-row" style="flex-direction:column; align-items:flex-start; gap:8px; margin-top:0;">
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <strong>OpenRouter</strong>
-                  <span class="badge">sk-or-...</span>
-                  <span class="badge active">Free Models</span>
-                </div>
-                <div class="muted">
-                  Generate an OpenRouter key to access zero-cost community models automatically via the <code>openrouter/free</code> router.
-                </div>
-                <button class="btn btn-primary btn-sm external-link" data-url="https://openrouter.ai/keys">Get OpenRouter API Key ↗</button>
-              </div>
-
-              <div class="key-row" style="flex-direction:column; align-items:flex-start; gap:8px; margin-top:0;">
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <strong>OpenAI / Custom</strong>
-                  <span class="badge">sk-...</span>
-                  <span class="badge">Paid / Custom</span>
-                </div>
-                <div class="muted">
-                  Create an OpenAI key (<code>gpt-5-mini</code>, <code>gpt-4.1-mini</code>) or connect any OpenAI-compatible endpoint by entering its Custom Base URL.
-                </div>
-                <button class="btn btn-primary btn-sm external-link" data-url="https://platform.openai.com/api-keys">Get OpenAI API Key ↗</button>
               </div>
             </div>
           </div>

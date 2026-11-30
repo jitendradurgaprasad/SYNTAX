@@ -8,14 +8,14 @@ const { AiRouter } = require('../src/main/aiRouter');
 async function runTests() {
   const tmpFile = path.join(os.tmpdir(), `syntax-test-${Date.now()}.json`);
   try {
-    // 1. Provider detection
+    // 1. Provider detection (only Groq and Gemini supported)
     assert.strictEqual(detectProviderFromKey('AIzaSyTest123'), 'gemini');
     assert.strictEqual(detectProviderFromKey('gsk_test123'), 'groq');
-    assert.strictEqual(detectProviderFromKey('sk-or-v1-test'), 'openrouter');
 
-    // 2. Store gating & key persistence
+    // 2. Store gating, provider restriction & key persistence
     const store = new SyntaxStore(tmpFile);
     assert.strictEqual(store.hasActiveKeys(), false);
+    assert.throws(() => store.addApiKey({ label: 'Bad', key: 'sk-test', provider: 'openai' }), /Only Groq or Gemini/);
 
     const k1 = store.addApiKey({ label: 'Gem 1', key: 'AIzaTestKeyOne' });
     const k2 = store.addApiKey({ label: 'Groq 1', key: 'gsk_TestKeyTwo' });

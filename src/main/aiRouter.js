@@ -16,7 +16,7 @@ class AiRouter {
     this.rrIndex = 0;
   }
 
-  _getOrderedCandidateKeys() {
+  _getOrderedCandidateKeys(preferProviders = null) {
     const now = Date.now();
     const all = this.store.getRawApiKeys().filter((k) => k.enabled !== false && k.key && k.key.trim().length > 0);
     if (all.length === 0) return [];
@@ -30,14 +30,23 @@ class AiRouter {
       rotated.push(all[(start + i) % all.length]);
     }
 
-    // Prioritize keys not currently in cooldown; keep cooled-down keys as last resort
     const ready = rotated.filter((k) => !k.cooldownUntil || k.cooldownUntil <= now);
     const cooling = rotated.filter((k) => k.cooldownUntil && k.cooldownUntil > now);
+
+    if (Array.isArray(preferProviders) && preferProviders.length > 0) {
+      const prefReady = ready.filter((k) => preferProviders.includes(k.provider));
+      const otherReady = ready.filter((k) => !preferProviders.includes(k.provider));
+      const prefCooling = cooling.filter((k) => preferProviders.includes(k.provider));
+      const otherCooling = cooling.filter((k) => !preferProviders.includes(k.provider));
+      return [...prefReady, ...otherReady, ...prefCooling, ...otherCooling];
+    }
+
+    // Prioritize keys not currently in cooldown; keep cooled-down keys as last resort
     return [...ready, ...cooling];
   }
 
-  async complete({ messages, systemPrompt = '', temperature = 0.4 }) {
-    const candidates = this._getOrderedCandidateKeys();
+  async complete({ messages, systemPrompt = '', temperature = 0.4, preferProviders = null }) {
+    const candidates = this._getOrderedCandidateKeys(preferProviders);
     if (candidates.length === 0) {
       throw new Error('NO_API_KEYS: Please add at least one API key in SYNTAX to continue.');
     }
@@ -86,10 +95,13 @@ class AiRouter {
     if (mode === 'custom' && customInstruction) {
       userPrompt = `Instruction: ${customInstruction.trim()}\n\nText:\n${text}`;
     }
+    // Use Groq first for instant syntax/grammar correction and coding tasks
+    const preferProviders = mode === 'syntax_fix' || mode === 'coding' ? ['groq'] : null;
     return this.complete({
       systemPrompt,
       messages: [{ role: 'user', content: userPrompt }],
-      temperature: mode === 'syntax_fix' || mode === 'low_token_prompt' || mode === 'coding' ? 0.2 : 0.45
+      temperature: mode === 'syntax_fix' || mode === 'low_token_prompt' || mode === 'coding' ? 0.2 : 0.45,
+      preferProviders
     });
   }
 

@@ -289,6 +289,10 @@ function startNativeHook() {
           syncHookSelectionState();
         } else if (msg.type === 'hotkey') {
           triggerNewChatShortcut();
+        } else if (msg.type === 'replace_hotkey') {
+          if (popupWindow && !popupWindow.isDestroyed() && popupWindow.isVisible()) {
+            popupWindow.webContents.send('syntax:triggerReplace');
+          }
         } else if (msg.type === 'selection') {
           showSelectionPill(msg);
         } else if (msg.type === 'outside_click') {

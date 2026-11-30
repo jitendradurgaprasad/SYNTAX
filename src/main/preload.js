@@ -54,5 +54,10 @@ contextBridge.exposeInMainWorld('syntaxAPI', {
     const handler = (_, payload) => cb(payload);
     ipcRenderer.on('syntax:selectionPayload', handler);
     return () => ipcRenderer.removeListener('syntax:selectionPayload', handler);
+  },
+  onTriggerReplace: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on('syntax:triggerReplace', handler);
+    return () => ipcRenderer.removeListener('syntax:triggerReplace', handler);
   }
 });

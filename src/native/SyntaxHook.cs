@@ -113,8 +113,9 @@ namespace SyntaxHook
         private static readonly HashSet<uint> _ignorePids = new HashSet<uint>();
         private static volatile bool _selectionEnabled = true;
 
-        // Keyboard chord state for Ctrl+Shift+Alt
+        // Keyboard chord state for Ctrl+Shift+Alt and Shift+Alt
         private static bool _chordArmed = false;
+        private static bool _shiftAltArmed = false;
         private static bool _chordDirty = false;
         private static long _lastHotkeyTicks = 0;
 
@@ -268,14 +269,20 @@ namespace SyntaxHook
                         if (ctrl && shift && alt && !_chordDirty)
                         {
                             _chordArmed = true;
+                            _shiftAltArmed = false;
+                        }
+                        else if (!ctrl && shift && alt && !_chordDirty)
+                        {
+                            _shiftAltArmed = true;
                         }
                     }
                     else
                     {
-                        if (_chordArmed)
+                        if (_chordArmed || _shiftAltArmed)
                         {
                             _chordDirty = true;
                             _chordArmed = false;
+                            _shiftAltArmed = false;
                         }
                     }
                 }
@@ -292,7 +299,17 @@ namespace SyntaxHook
                                 ThreadPool.QueueUserWorkItem(_ => Emit("{\"type\":\"hotkey\",\"combo\":\"ctrl+shift+alt\"}"));
                             }
                         }
+                        else if (_shiftAltArmed && !_chordDirty)
+                        {
+                            long now = Environment.TickCount;
+                            if (now - _lastHotkeyTicks > 350)
+                            {
+                                _lastHotkeyTicks = now;
+                                ThreadPool.QueueUserWorkItem(_ => Emit("{\"type\":\"replace_hotkey\",\"combo\":\"shift+alt\"}"));
+                            }
+                        }
                         _chordArmed = false;
+                        _shiftAltArmed = false;
 
                         bool anyMod = IsDown(VK_CONTROL) || IsDown(VK_SHIFT) || IsDown(VK_MENU);
                         if (!anyMod)

@@ -118,7 +118,22 @@ $('copyBtn').addEventListener('click', async () => {
 });
 
 $('replaceBtn').addEventListener('click', async () => {
+  if (!latestResult || !$('resultBox').classList.contains('open')) return;
   await window.syntaxAPI.popupReplace(latestResult, payload.hwnd);
+});
+
+window.syntaxAPI.onTriggerReplace(() => {
+  if (latestResult && $('resultBox').classList.contains('open')) {
+    window.syntaxAPI.popupReplace(latestResult, payload.hwnd);
+  }
+});
+
+// Also handle Shift+Alt directly when popup is focused
+window.addEventListener('keydown', (e) => {
+  if (e.shiftKey && e.altKey && !e.ctrlKey && latestResult && $('resultBox').classList.contains('open')) {
+    e.preventDefault();
+    window.syntaxAPI.popupReplace(latestResult, payload.hwnd);
+  }
 });
 
 $('chatBtn').addEventListener('click', () => {

@@ -66,13 +66,22 @@ async function runTests() {
     const doc = store.saveDocument({ title: 'Essay', content: 'Draft text' });
     assert.strictEqual(store.getDocuments()[0].id, doc.id);
 
-    // 5. Coding mode & editable floatingTabs settings
+    // 5. Coding mode & Groq priority for syntax_fix/coding
     assert.strictEqual(store.getSettings().floatingTabs.length, 3);
-    const codingRes = await router.transformText({
-      text: 'for(var i=0;i<arr.length;i++){}',
-      mode: 'coding'
-    });
-    assert.strictEqual(codingRes.text, 'Fixed syntax output.');
+    // Reset k1 cooldown so both Gemini (k1) and Groq (k2) are ready
+    store.updateApiKey(k1.id, { status: 'active', cooldownUntil: 0 });
+    for (let i = 0; i < 3; i++) {
+      const codingRes = await router.transformText({
+        text: 'for(var i=0;i<arr.length;i++){}',
+        mode: 'coding'
+      });
+      assert.strictEqual(codingRes.usedKey.provider, 'groq');
+      const syntaxRes = await router.transformText({
+        text: 'helo wrld',
+        mode: 'syntax_fix'
+      });
+      assert.strictEqual(syntaxRes.usedKey.provider, 'groq');
+    }
 
     const customTabs = [{ id: 't1', label: 'My Tab', subtitle: 'Sub', prompt: 'Be concise.' }];
     store.updateSettings({ floatingTabs: customTabs });

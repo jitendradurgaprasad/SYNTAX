@@ -33,3 +33,13 @@ npm run build:hook
 npm test
 npm start
 ```
+
+## Code Signing Policy
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- **Author / Maintainer:** Jitendra Durga Prasad Medisetti (`@jitendradurgaprasad`)
+- **Reviewers & Approvers:** `@jitendradurgaprasad` (all releases are built from source via GitHub Actions and manually approved).
+
+## Privacy Policy
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. When you explicitly trigger an AI action (chat, text rewrite, or key test), SYNTAX sends only your selected/entered text directly to the **Groq** or **Gemini** API using your own configured API key. API keys, chats, and documents are stored locally on your device.
+

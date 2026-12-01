@@ -138,7 +138,10 @@ function openMainWindow(view = 'chat') {
   if (win.isMinimized()) {
     win.restore();
   }
+  // Ensure Windows brings SYNTAX to the front even when triggered from another app
+  win.setAlwaysOnTop(true);
   win.focus();
+  win.setAlwaysOnTop(false);
   win.webContents.send('syntax:navigate', view);
 }
 

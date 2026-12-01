@@ -113,8 +113,13 @@ namespace SyntaxHook
         private static readonly HashSet<uint> _ignorePids = new HashSet<uint>();
         private static volatile bool _selectionEnabled = true;
 
+        // Tracked modifier states (avoids stale GetAsyncKeyState inside WH_KEYBOARD_LL)
+        private static bool _lCtrl = false, _rCtrl = false;
+        private static bool _lShift = false, _rShift = false;
+        private static bool _lAlt = false, _rAlt = false;
+
         // Keyboard chord state for Ctrl+Shift+Alt and Shift+Alt
-        private static bool _chordArmed = false;
+        private static bool _chordFired = false;
         private static bool _shiftAltArmed = false;
         private static bool _chordDirty = false;
         private static long _lastHotkeyTicks = 0;
@@ -242,9 +247,20 @@ namespace SyntaxHook
                    vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU;
         }
 
-        private static bool IsDown(int vk)
+        private static void UpdateModifierState(uint vk, bool down)
         {
-            return (GetAsyncKeyState(vk) & 0x8000) != 0;
+            switch (vk)
+            {
+                case VK_LCONTROL: _lCtrl = down; break;
+                case VK_RCONTROL: _rCtrl = down; break;
+                case VK_CONTROL:  _lCtrl = down; break;
+                case VK_LSHIFT:   _lShift = down; break;
+                case VK_RSHIFT:   _rShift = down; break;
+                case VK_SHIFT:    _lShift = down; break;
+                case VK_LMENU:    _lAlt = down; break;
+                case VK_RMENU:    _rAlt = down; break;
+                case VK_MENU:     _lAlt = down; break;
+            }
         }
 
         private static IntPtr KeyboardHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -262,59 +278,54 @@ namespace SyntaxHook
                 {
                     if (IsModifierKey(vk))
                     {
-                        bool ctrl = IsDown(VK_CONTROL) || vk == VK_CONTROL || vk == VK_LCONTROL || vk == VK_RCONTROL;
-                        bool shift = IsDown(VK_SHIFT) || vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT;
-                        bool alt = IsDown(VK_MENU) || vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU;
+                        UpdateModifierState(vk, true);
+                        bool ctrl = _lCtrl || _rCtrl;
+                        bool shift = _lShift || _rShift;
+                        bool alt = _lAlt || _rAlt;
 
-                        if (ctrl && shift && alt && !_chordDirty)
+                        if (ctrl && shift && alt && !_chordDirty && !_chordFired)
                         {
-                            _chordArmed = true;
+                            _chordFired = true;
                             _shiftAltArmed = false;
+                            long now = Environment.TickCount;
+                            if (now - _lastHotkeyTicks > 400)
+                            {
+                                _lastHotkeyTicks = now;
+                                ThreadPool.QueueUserWorkItem(_ => Emit("{\"type\":\"hotkey\",\"combo\":\"ctrl+shift+alt\"}"));
+                            }
                         }
-                        else if (!ctrl && shift && alt && !_chordDirty)
+                        else if (!ctrl && shift && alt && !_chordDirty && !_chordFired)
                         {
                             _shiftAltArmed = true;
                         }
                     }
                     else
                     {
-                        if (_chordArmed || _shiftAltArmed)
-                        {
-                            _chordDirty = true;
-                            _chordArmed = false;
-                            _shiftAltArmed = false;
-                        }
+                        _chordDirty = true;
+                        _shiftAltArmed = false;
                     }
                 }
                 else if (isKeyUp)
                 {
                     if (IsModifierKey(vk))
                     {
-                        if (_chordArmed && !_chordDirty)
+                        if (_shiftAltArmed && !_chordDirty && !_chordFired)
                         {
                             long now = Environment.TickCount;
-                            if (now - _lastHotkeyTicks > 350)
-                            {
-                                _lastHotkeyTicks = now;
-                                ThreadPool.QueueUserWorkItem(_ => Emit("{\"type\":\"hotkey\",\"combo\":\"ctrl+shift+alt\"}"));
-                            }
-                        }
-                        else if (_shiftAltArmed && !_chordDirty)
-                        {
-                            long now = Environment.TickCount;
-                            if (now - _lastHotkeyTicks > 350)
+                            if (now - _lastHotkeyTicks > 400)
                             {
                                 _lastHotkeyTicks = now;
                                 ThreadPool.QueueUserWorkItem(_ => Emit("{\"type\":\"replace_hotkey\",\"combo\":\"shift+alt\"}"));
                             }
                         }
-                        _chordArmed = false;
                         _shiftAltArmed = false;
 
-                        bool anyMod = IsDown(VK_CONTROL) || IsDown(VK_SHIFT) || IsDown(VK_MENU);
+                        UpdateModifierState(vk, false);
+                        bool anyMod = _lCtrl || _rCtrl || _lShift || _rShift || _lAlt || _rAlt;
                         if (!anyMod)
                         {
                             _chordDirty = false;
+                            _chordFired = false;
                         }
                     }
                 }

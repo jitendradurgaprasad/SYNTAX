@@ -135,6 +135,165 @@ function renderChats() {
   renderActiveChatMessages();
 }
 
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatInlineMd(escapedLine) {
+  return escapedLine
+    .replace(/`([^`]+)`/g, '<code class="md-inline">$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+}
+
+function renderMarkdown(rawText) {
+  const codeBlocks = [];
+  let text = String(rawText || '').replace(/```([a-zA-Z0-9_+-]*)\r?\n([\s\S]*?)```/g, (_, lang, code) => {
+    const idx = codeBlocks.length;
+    codeBlocks.push({ lang: lang || 'code', code: code.replace(/\r?\n$/, '') });
+    return `\n@@CODEBLOCK_${idx}@@\n`;
+  });
+
+  // Extract \[ ... \] or $$ ... $$ display formulas
+  const mathBlocks = [];
+  text = text.replace(/\\\[([\s\S]*?)\\\]|\$\$([\s\S]*?)\$\$/g, (_, a, b) => {
+    const idx = mathBlocks.length;
+    mathBlocks.push((a || b || '').trim());
+    return `\n@@MATHBLOCK_${idx}@@\n`;
+  });
+
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+
+    const codeMatch = trimmed.match(/^@@CODEBLOCK_(\d+)@@$/);
+    if (codeMatch) {
+      const blk = codeBlocks[Number(codeMatch[1])];
+      out.push(
+        `<div class="md-code-wrap"><div class="md-code-header"><span>${escapeHtml(blk.lang)}</span><button class="md-copy-btn" data-code="${escapeHtml(blk.code)}">Copy</button></div><pre><code>${escapeHtml(blk.code)}</code></pre></div>`
+      );
+      i++;
+      continue;
+    }
+
+    const mathMatch = trimmed.match(/^@@MATHBLOCK_(\d+)@@$/);
+    if (mathMatch) {
+      out.push(`<div class="md-math">${escapeHtml(mathBlocks[Number(mathMatch[1])])}</div>`);
+      i++;
+      continue;
+    }
+
+    if (/^---+$/.test(trimmed)) {
+      out.push('<hr />');
+      i++;
+      continue;
+    }
+
+    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      const lvl = headingMatch[1].length;
+      out.push(`<h${lvl}>${formatInlineMd(escapeHtml(headingMatch[2]))}</h${lvl}>`);
+      i++;
+      continue;
+    }
+
+    if (trimmed.startsWith('>')) {
+      const quoteLines = [];
+      while (i < lines.length && lines[i].trim().startsWith('>')) {
+        quoteLines.push(formatInlineMd(escapeHtml(lines[i].trim().replace(/^>\s?/, ''))));
+        i++;
+      }
+      out.push(`<blockquote>${quoteLines.join('<br />')}</blockquote>`);
+      continue;
+    }
+
+    // Markdown table
+    if (trimmed.startsWith('|') && i + 1 < lines.length && /^\s*\|[\s:-]+\|/.test(lines[i + 1])) {
+      const parseRow = (rowStr) =>
+        rowStr
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((c) => formatInlineMd(escapeHtml(c.trim())));
+      const headers = parseRow(trimmed);
+      i += 2; // skip header + separator
+      const rows = [];
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        rows.push(parseRow(lines[i]));
+        i++;
+      }
+      const thHtml = headers.map((h) => `<th>${h}</th>`).join('');
+      const trHtml = rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('');
+      out.push(`<table><thead><tr>${thHtml}</tr></thead><tbody>${trHtml}</tbody></table>`);
+      continue;
+    }
+
+    // Unordered list
+    if (/^[-*•]\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+        items.push(`<li>${formatInlineMd(escapeHtml(lines[i].trim().replace(/^[-*•]\s+/, '')))}</li>`);
+        i++;
+      }
+      out.push(`<ul>${items.join('')}</ul>`);
+      continue;
+    }
+
+    // Ordered list
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+        items.push(`<li>${formatInlineMd(escapeHtml(lines[i].trim().replace(/^\d+\.\s+/, '')))}</li>`);
+        i++;
+      }
+      out.push(`<ol>${items.join('')}</ol>`);
+      continue;
+    }
+
+    out.push(`<p>${formatInlineMd(escapeHtml(trimmed))}</p>`);
+    i++;
+  }
+
+  return out.join('');
+}
+
+function createKurtosisLoaderEl(label = 'SYNTAX is generating…') {
+  const el = document.createElement('div');
+  el.className = 'msg assistant';
+  el.innerHTML = `
+    <div class="kurtosis-loader">
+      <svg class="kurtosis-svg" viewBox="0 0 96 36" aria-hidden="true">
+        <defs>
+          <linearGradient id="kurtGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#38bdf8" />
+            <stop offset="50%" stop-color="#7c5cff" />
+            <stop offset="100%" stop-color="#38bdf8" />
+          </linearGradient>
+        </defs>
+        <line x1="4" y1="32" x2="92" y2="32" stroke="rgba(148,163,184,0.28)" stroke-width="1" />
+        <path class="kurtosis-path" d="M 4 31 C 22 31, 32 30, 40 16 C 45 7, 47 4, 48 4 C 49 4, 51 7, 56 16 C 64 30, 74 31, 92 31" />
+        <circle class="kurtosis-dot" cx="48" cy="31" r="2.6" />
+      </svg>
+      <span class="muted">${escapeHtml(label)}</span>
+    </div>
+  `;
+  return el;
+}
+
 function renderActiveChatMessages() {
   const box = $('chatMessages');
   const chat = appState.chats.find((c) => c.id === activeChatId);
@@ -152,7 +311,21 @@ function renderActiveChatMessages() {
   for (const m of chat.messages) {
     const el = document.createElement('div');
     el.className = `msg ${m.role === 'user' ? 'user' : 'assistant'}`;
-    el.textContent = m.content;
+    if (m.role === 'user') {
+      el.textContent = m.content;
+    } else {
+      const body = document.createElement('div');
+      body.className = 'md-body';
+      body.innerHTML = renderMarkdown(m.content);
+      body.querySelectorAll('.md-copy-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          navigator.clipboard?.writeText(btn.dataset.code || '');
+          btn.textContent = 'Copied ✓';
+          setTimeout(() => (btn.textContent = 'Copy'), 1200);
+        });
+      });
+      el.appendChild(body);
+    }
 
     if (m.role === 'assistant' && m.keyLabel) {
       const meta = document.createElement('div');
@@ -162,6 +335,11 @@ function renderActiveChatMessages() {
     }
     box.appendChild(el);
   }
+
+  if (isSendingChat) {
+    box.appendChild(createKurtosisLoaderEl('SYNTAX is thinking…'));
+  }
+
   box.scrollTop = box.scrollHeight;
 }
 
@@ -179,6 +357,7 @@ async function handleSendChat() {
   isSendingChat = true;
   $('sendChatBtn').disabled = true;
   input.value = '';
+  renderActiveChatMessages();
 
   try {
     if (!activeChatId) {

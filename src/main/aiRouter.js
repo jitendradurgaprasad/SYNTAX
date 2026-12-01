@@ -9,6 +9,12 @@ const TRANSFORM_PROMPTS = {
     'You are SYNTAX, an intelligent writing and editing assistant. Follow the user instruction precisely on the provided text. Return ONLY the resulting text unless explanation is requested.'
 };
 
+function stripOuterCodeFences(text) {
+  const trimmed = (text || '').trim();
+  const match = trimmed.match(/^```[a-zA-Z0-9_+-]*\r?\n([\s\S]*?)\r?\n```$/);
+  return match ? match[1].trim() : trimmed;
+}
+
 class AiRouter {
   constructor(store, fetchImpl = globalThis.fetch) {
     this.store = store;
@@ -97,12 +103,16 @@ class AiRouter {
     }
     // Use Groq first for instant syntax/grammar correction and coding tasks
     const preferProviders = mode === 'syntax_fix' || mode === 'coding' ? ['groq'] : null;
-    return this.complete({
+    const res = await this.complete({
       systemPrompt,
       messages: [{ role: 'user', content: userPrompt }],
       temperature: mode === 'syntax_fix' || mode === 'low_token_prompt' || mode === 'coding' ? 0.2 : 0.45,
       preferProviders
     });
+    if (mode === 'coding' || mode === 'syntax_fix') {
+      res.text = stripOuterCodeFences(res.text);
+    }
+    return res;
   }
 
   async chat({ history, message }) {

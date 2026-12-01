@@ -1,6 +1,6 @@
 {
   "name": "syntax-ai",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "SYNTAX — System-wide AI writing, prompt optimization, document studio, and multi-key chatbot desktop assistant.",
   "main": "src/main/main.js",
   "scripts": {

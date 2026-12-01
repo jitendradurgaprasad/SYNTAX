@@ -200,6 +200,28 @@
       cursor: pointer;
     }
     .btn-sm:hover { background: #212a46; }
+
+    .kurtosis-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 16px 12px;
+      color: #94a3b8;
+      font-size: 12px;
+    }
+    .kurtosis-path {
+      fill: none;
+      stroke: url(#popupKurtGrad);
+      stroke-width: 2.6;
+      stroke-linecap: round;
+      animation: popupKurtPulse 1.5s ease-in-out infinite;
+      transform-origin: 48px 32px;
+    }
+    @keyframes popupKurtPulse {
+      0%, 100% { transform: scaleY(0.55) scaleX(1.06); opacity: 0.75; }
+      50% { transform: scaleY(1.12) scaleX(0.92); opacity: 1; }
+    }
   </style>
 </head>
 <body>
@@ -227,8 +249,21 @@
       <button id="otherRunBtn" class="btn-primary">Go</button>
     </div>
 
-    <div id="loadingBox" style="display:none; padding:18px; text-align:center; font-size:13px; color:#94a3b8;">
-      Processing with SYNTAX multi-key AI…
+    <div id="loadingBox" style="display:none;">
+      <div class="kurtosis-wrap">
+        <svg width="96" height="36" viewBox="0 0 96 36" aria-hidden="true">
+          <defs>
+            <linearGradient id="popupKurtGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="50%" stop-color="#7c5cff" />
+              <stop offset="100%" stop-color="#38bdf8" />
+            </linearGradient>
+          </defs>
+          <line x1="4" y1="32" x2="92" y2="32" stroke="rgba(148,163,184,0.28)" stroke-width="1" />
+          <path class="kurtosis-path" d="M 4 31 C 22 31, 32 30, 40 16 C 45 7, 47 4, 48 4 C 49 4, 51 7, 56 16 C 64 30, 74 31, 92 31" />
+        </svg>
+        <span>Generating response…</span>
+      </div>
     </div>
 
     <div id="resultBox" class="result-box">

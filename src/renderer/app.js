@@ -12,6 +12,7 @@ let activeDocId = null;
 let isSendingChat = false;
 let editingKeyId = null;
 let toastTimer = null;
+let animatingMessageId = null;
 
 const PROVIDER_MODELS = {
   groq: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'],
@@ -317,6 +318,14 @@ function renderActiveChatMessages() {
       const body = document.createElement('div');
       body.className = 'md-body';
       body.innerHTML = renderMarkdown(m.content);
+      if (m.id && m.id === animatingMessageId) {
+        const animTargets = body.querySelectorAll('h1, h2, h3, h4, p, li, tr, blockquote, .md-code-wrap, .md-math, hr');
+        animTargets.forEach((node, idx) => {
+          node.classList.add('md-anim-line');
+          node.style.animationDelay = `${Math.min(idx * 28, 950)}ms`;
+        });
+        animatingMessageId = null;
+      }
       body.querySelectorAll('.md-copy-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           navigator.clipboard?.writeText(btn.dataset.code || '');
@@ -366,6 +375,10 @@ async function handleSendChat() {
     }
     const res = await window.syntaxAPI.sendChatMessage({ chatId: activeChatId, message: text });
     activeChatId = res.chat.id;
+    const lastMsg = res.chat.messages[res.chat.messages.length - 1];
+    if (lastMsg && lastMsg.role === 'assistant') {
+      animatingMessageId = lastMsg.id;
+    }
   } catch (err) {
     showToast(err.message || 'Failed to get AI response.', 'error');
   } finally {
@@ -689,7 +702,18 @@ function renderSettings() {
   renderFloatingTabsEditor();
 }
 
+function applyTheme(theme) {
+  const mode = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', mode);
+  const btn = $('themeToggleBtn');
+  if (btn) {
+    btn.textContent = mode === 'dark' ? '☀️' : '🌙';
+    btn.title = mode === 'dark' ? 'Switch to White Theme' : 'Switch to Black Programmer Theme';
+  }
+}
+
 function renderAll() {
+  applyTheme(appState.settings?.theme || 'light');
   renderStatusPill();
   updateGateVisibility();
   renderChats();
@@ -699,6 +723,13 @@ function renderAll() {
 }
 
 // Wire UI events
+$('themeToggleBtn')?.addEventListener('click', () => {
+  const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  const next = current === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  window.syntaxAPI.updateSettings({ theme: next });
+});
+
 document.querySelectorAll('.nav-tab').forEach((tab) => {
   tab.addEventListener('click', () => setView(tab.dataset.view));
 });

@@ -128,6 +128,14 @@
             </div>
           </div>
           <div class="chat-composer">
+            <div class="composer-plus-wrap">
+              <button id="chatPlusBtn" class="plus-btn" title="Add PDF, file, or folder to Knowledge Base">+</button>
+              <div id="chatAttachMenu" class="attach-menu">
+                <button id="chatAttachFilesBtn" class="attach-item">📄 Index PDF / Files</button>
+                <button id="chatAttachFolderBtn" class="attach-item">📁 Index Folder</button>
+                <button id="chatManageRagBtn" class="attach-item">🗂 Manage Knowledge Base</button>
+              </div>
+            </div>
             <button id="ragToggleBtn" class="rag-toggle-pill on" title="Use Local RAG Knowledge Base Agent in Chat">RAG: ON</button>
             <textarea id="chatInput" class="textarea" rows="1" placeholder="Ask SYNTAX anything... (Enter to send, Shift+Enter for new line)"></textarea>
             <button id="sendChatBtn" class="btn btn-primary">Send</button>

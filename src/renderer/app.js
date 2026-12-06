@@ -786,6 +786,35 @@ function renderAll() {
 }
 
 // Wire UI events
+$('chatPlusBtn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  $('chatAttachMenu')?.classList.toggle('open');
+});
+
+document.addEventListener('click', (e) => {
+  const menu = $('chatAttachMenu');
+  if (menu && menu.classList.contains('open') && !e.target.closest('.composer-plus-wrap')) {
+    menu.classList.remove('open');
+  }
+});
+
+$('chatAttachFilesBtn')?.addEventListener('click', async () => {
+  $('chatAttachMenu')?.classList.remove('open');
+  const added = await window.syntaxAPI.ragPickFiles();
+  if (added?.length) showToast(`Indexed ${added.length} file(s) for RAG Chat.`, 'success');
+});
+
+$('chatAttachFolderBtn')?.addEventListener('click', async () => {
+  $('chatAttachMenu')?.classList.remove('open');
+  const added = await window.syntaxAPI.ragPickFolder();
+  if (added?.length) showToast(`Indexed ${added.length} file(s) from folder.`, 'success');
+});
+
+$('chatManageRagBtn')?.addEventListener('click', () => {
+  $('chatAttachMenu')?.classList.remove('open');
+  setView('rag');
+});
+
 $('ragToggleBtn')?.addEventListener('click', () => {
   const cur = appState.settings?.ragEnabled !== false;
   window.syntaxAPI.updateSettings({ ragEnabled: !cur });

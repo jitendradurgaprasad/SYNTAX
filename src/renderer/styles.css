@@ -548,6 +548,74 @@ html, body {
   display: flex;
   gap: 10px;
   align-items: flex-end;
+  position: relative;
+}
+
+.composer-plus-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.plus-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.plus-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.attach-menu {
+  position: absolute;
+  bottom: 48px;
+  left: 0;
+  min-width: 225px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22);
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 50;
+}
+
+.attach-menu.open {
+  display: flex;
+}
+
+.attach-item {
+  background: transparent;
+  border: none;
+  color: var(--text);
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.attach-item:hover {
+  background: var(--bg-hover);
 }
 
 .chat-composer textarea {

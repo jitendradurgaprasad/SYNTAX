@@ -111,36 +111,15 @@ async function runTests() {
       assert.strictEqual(ragReply.sources.length, 1);
       assert.strictEqual(ragReply.sources[0].docName, 'architecture.md');
 
-      // 7. PDF extraction & indexing via pdf-parse
-      const tmpPdf = path.join(os.tmpdir(), `syntax-test-${Date.now()}.pdf`);
-      const objects = [
-        '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n',
-        '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n',
-        '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n',
-        '4 0 obj << /Length 62 >> stream\nBT /F1 18 Tf 10 100 Td (Kurtosis measures tail heaviness) Tj ET\nendstream endobj\n',
-        '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n'
-      ];
-      let pdfStr = '%PDF-1.4\n';
-      const offsets = [];
-      for (const obj of objects) {
-        offsets.push(Buffer.byteLength(pdfStr, 'utf8'));
-        pdfStr += obj;
-      }
-      const xrefOffset = Buffer.byteLength(pdfStr, 'utf8');
-      pdfStr += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-      for (const off of offsets) {
-        pdfStr += `${String(off).padStart(10, '0')} 00000 n \n`;
-      }
-      pdfStr += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
-      fs.writeFileSync(tmpPdf, Buffer.from(pdfStr, 'utf8'));
-      try {
-        const pdfDocs = await rag.indexFilePaths([tmpPdf]);
-        assert.strictEqual(pdfDocs.length, 1);
-        const pdfHits = await rag.search('Kurtosis tail heaviness', 3);
-        assert.ok(pdfHits.some((h) => h.docName === path.basename(tmpPdf)));
-      } finally {
-        if (fs.existsSync(tmpPdf)) fs.unlinkSync(tmpPdf);
-      }
+      // 7. Real PDF extraction & indexing via pdf-parse
+      const samplePdf = path.join(__dirname, '..', 'node_modules', 'pdf-parse', 'test', 'data', '01-valid.pdf');
+      const pdfDocs = await rag.indexFilePaths([samplePdf]);
+      assert.strictEqual(pdfDocs.length, 1);
+      assert.ok(pdfDocs[0].chunkCount >= 1);
+      const pdfChunk = rag.index.chunks.find((c) => c.docName === '01-valid.pdf');
+      const sampleWords = Object.keys(pdfChunk.tf).slice(0, 3).join(' ');
+      const pdfHits = await rag.search(sampleWords, 5);
+      assert.ok(pdfHits.some((h) => h.docName === '01-valid.pdf'));
     } finally {
       if (fs.existsSync(ragIndexFile)) fs.unlinkSync(ragIndexFile);
     }

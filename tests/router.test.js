@@ -113,18 +113,26 @@ async function runTests() {
 
       // 7. PDF extraction & indexing via pdf-parse
       const tmpPdf = path.join(os.tmpdir(), `syntax-test-${Date.now()}.pdf`);
-      const minimalPdf = Buffer.from(
-        '%PDF-1.1\n' +
-        '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n' +
-        '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n' +
-        '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n' +
-        '4 0 obj << /Length 62 >> stream\nBT /F1 18 Tf 10 100 Td (Kurtosis measures tail heaviness) Tj ET\nendstream endobj\n' +
-        '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n' +
-        'xref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000352 00000 n \n' +
-        'trailer << /Size 6 /Root 1 0 R >>\nstartxref\n422\n%%EOF',
-        'utf8'
-      );
-      fs.writeFileSync(tmpPdf, minimalPdf);
+      const objects = [
+        '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n',
+        '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n',
+        '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n',
+        '4 0 obj << /Length 62 >> stream\nBT /F1 18 Tf 10 100 Td (Kurtosis measures tail heaviness) Tj ET\nendstream endobj\n',
+        '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n'
+      ];
+      let pdfStr = '%PDF-1.4\n';
+      const offsets = [];
+      for (const obj of objects) {
+        offsets.push(Buffer.byteLength(pdfStr, 'utf8'));
+        pdfStr += obj;
+      }
+      const xrefOffset = Buffer.byteLength(pdfStr, 'utf8');
+      pdfStr += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+      for (const off of offsets) {
+        pdfStr += `${String(off).padStart(10, '0')} 00000 n \n`;
+      }
+      pdfStr += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+      fs.writeFileSync(tmpPdf, Buffer.from(pdfStr, 'utf8'));
       try {
         const pdfDocs = await rag.indexFilePaths([tmpPdf]);
         assert.strictEqual(pdfDocs.length, 1);

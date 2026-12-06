@@ -1,0 +1,328 @@
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const ALLOWED_EXTENSIONS = new Set([
+  '.txt', '.md', '.markdown', '.js', '.jsx', '.ts', '.tsx', '.py', '.json',
+  '.html', '.htm', '.css', '.scss', '.cs', '.java', '.c', '.cpp', '.h',
+  '.hpp', '.go', '.rs', '.rb', '.php', '.sql', '.yaml', '.yml', '.xml',
+  '.csv', '.log', '.env', '.sh', '.ps1', '.bat'
+]);
+
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'venv', '__pycache__']);
+
+function tokenize(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+}
+
+function buildTermFreq(text) {
+  const tokens = tokenize(text);
+  const tf = {};
+  for (const t of tokens) {
+    tf[t] = (tf[t] || 0) + 1;
+  }
+  const len = tokens.length || 1;
+  for (const k of Object.keys(tf)) {
+    tf[k] = tf[k] / len;
+  }
+  return tf;
+}
+
+function cosineDense(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length === 0 || a.length !== b.length) return 0;
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  const denom = Math.sqrt(na) * Math.sqrt(nb);
+  return denom > 0 ? dot / denom : 0;
+}
+
+function cosineSparse(tfA, tfB, idfMap) {
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (const [term, wA] of Object.entries(tfA)) {
+    const idf = idfMap[term] || 1;
+    const vA = wA * idf;
+    na += vA * vA;
+    if (tfB[term]) {
+      const vB = tfB[term] * idf;
+      dot += vA * vB;
+    }
+  }
+  for (const [term, wB] of Object.entries(tfB)) {
+    const idf = idfMap[term] || 1;
+    const vB = wB * idf;
+    nb += vB * vB;
+  }
+  const denom = Math.sqrt(na) * Math.sqrt(nb);
+  return denom > 0 ? dot / denom : 0;
+}
+
+function chunkText(text, maxChars = 850, overlap = 140) {
+  const clean = String(text || '').replace(/\r\n/g, '\n').trim();
+  if (!clean) return [];
+  if (clean.length <= maxChars) return [clean];
+
+  const chunks = [];
+  let start = 0;
+  while (start < clean.length) {
+    let end = Math.min(start + maxChars, clean.length);
+    if (end < clean.length) {
+      const nl = clean.lastIndexOf('\n', end);
+      const sp = clean.lastIndexOf(' ', end);
+      if (nl > start + maxChars * 0.5) end = nl;
+      else if (sp > start + maxChars * 0.5) end = sp;
+    }
+    const piece = clean.slice(start, end).trim();
+    if (piece) chunks.push(piece);
+    if (end >= clean.length) break;
+    start = Math.max(end - overlap, start + 1);
+  }
+  return chunks;
+}
+
+class RagEngine {
+  constructor(indexFilePath, store, fetchImpl = globalThis.fetch) {
+    this.indexFilePath = indexFilePath;
+    this.store = store;
+    this.fetch = fetchImpl;
+    this.index = this._load();
+  }
+
+  _load() {
+    try {
+      if (fs.existsSync(this.indexFilePath)) {
+        const parsed = JSON.parse(fs.readFileSync(this.indexFilePath, 'utf8'));
+        return {
+          docs: Array.isArray(parsed.docs) ? parsed.docs : [],
+          chunks: Array.isArray(parsed.chunks) ? parsed.chunks : []
+        };
+      }
+    } catch (err) {
+      console.error('Failed to load RAG index:', err);
+    }
+    return { docs: [], chunks: [] };
+  }
+
+  _save() {
+    try {
+      const dir = path.dirname(this.indexFilePath);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      const tmp = this.indexFilePath + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(this.index), 'utf8');
+      fs.renameSync(tmp, this.indexFilePath);
+    } catch (err) {
+      console.error('Failed to save RAG index:', err);
+    }
+  }
+
+  getStats() {
+    return {
+      docCount: this.index.docs.length,
+      chunkCount: this.index.chunks.length,
+      docs: this.index.docs.map((d) => ({ ...d }))
+    };
+  }
+
+  hasChunks() {
+    return this.index.chunks.length > 0;
+  }
+
+  async _tryGeminiEmbed(text) {
+    const geminiKey = (this.store?.getRawApiKeys() || []).find(
+      (k) => k.enabled !== false && k.provider === 'gemini' && k.key
+    );
+    if (!geminiKey) return null;
+
+    const models = ['gemini-embedding-001', 'text-embedding-004'];
+    for (const model of models) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${encodeURIComponent(geminiKey.key)}`;
+        const res = await this.fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: `models/${model}`,
+            content: { parts: [{ text: String(text).slice(0, 4000) }] }
+          })
+        });
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (Array.isArray(data?.embedding?.values) && data.embedding.values.length > 0) {
+          return data.embedding.values;
+        }
+      } catch {
+        // Fall back cleanly to local TF-IDF
+      }
+    }
+    return null;
+  }
+
+  async addTextDocument({ name, sourcePath = '', content }) {
+    const clean = String(content || '').trim();
+    if (!clean) throw new Error('Document content is empty.');
+
+    // Replace existing doc with same sourcePath or name
+    if (sourcePath) {
+      const existing = this.index.docs.find((d) => d.sourcePath === sourcePath);
+      if (existing) this.deleteDocument(existing.id);
+    }
+
+    const docId = crypto.randomUUID();
+    const rawChunks = chunkText(clean);
+    let usedEmbeddings = false;
+
+    const newChunks = [];
+    for (let i = 0; i < rawChunks.length; i++) {
+      const text = rawChunks[i];
+      const embedding = i < 25 ? await this._tryGeminiEmbed(text) : null;
+      if (embedding) usedEmbeddings = true;
+      newChunks.push({
+        id: crypto.randomUUID(),
+        docId,
+        docName: name,
+        chunkIndex: i,
+        text,
+        tf: buildTermFreq(text),
+        embedding
+      });
+    }
+
+    const docEntry = {
+      id: docId,
+      name,
+      sourcePath,
+      chunkCount: newChunks.length,
+      charCount: clean.length,
+      mode: usedEmbeddings ? 'hybrid-embedding' : 'local-tfidf',
+      createdAt: Date.now()
+    };
+
+    this.index.docs.unshift(docEntry);
+    this.index.chunks.push(...newChunks);
+    this._save();
+    return docEntry;
+  }
+
+  async indexFilePaths(filePaths) {
+    const added = [];
+    for (const fp of filePaths) {
+      try {
+        const stat = fs.statSync(fp);
+        if (stat.isFile() && stat.size <= 2 * 1024 * 1024) {
+          const content = fs.readFileSync(fp, 'utf8');
+          const doc = await this.addTextDocument({
+            name: path.basename(fp),
+            sourcePath: fp,
+            content
+          });
+          added.push(doc);
+        }
+      } catch (err) {
+        console.error('Failed to index file:', fp, err);
+      }
+    }
+    return added;
+  }
+
+  async indexFolder(folderPath, maxFiles = 60) {
+    const collected = [];
+    const walk = (dir) => {
+      if (collected.length >= maxFiles) return;
+      let entries;
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (collected.length >= maxFiles) break;
+        if (entry.isDirectory()) {
+          if (!SKIP_DIRS.has(entry.name)) {
+            walk(path.join(dir, entry.name));
+          }
+        } else if (entry.isFile()) {
+          const ext = path.extname(entry.name).toLowerCase();
+          if (ALLOWED_EXTENSIONS.has(ext)) {
+            collected.push(path.join(dir, entry.name));
+          }
+        }
+      }
+    };
+    walk(folderPath);
+    return this.indexFilePaths(collected);
+  }
+
+  deleteDocument(docId) {
+    this.index.docs = this.index.docs.filter((d) => d.id !== docId);
+    this.index.chunks = this.index.chunks.filter((c) => c.docId !== docId);
+    this._save();
+  }
+
+  clearAll() {
+    this.index = { docs: [], chunks: [] };
+    this._save();
+  }
+
+  _computeIdfMap() {
+    const N = this.index.chunks.length || 1;
+    const df = {};
+    for (const ch of this.index.chunks) {
+      for (const term of Object.keys(ch.tf || {})) {
+        df[term] = (df[term] || 0) + 1;
+      }
+    }
+    const idf = {};
+    for (const [term, count] of Object.entries(df)) {
+      idf[term] = Math.log((N + 1) / (count + 1)) + 1;
+    }
+    return idf;
+  }
+
+  async search(queries, topK = 5) {
+    if (this.index.chunks.length === 0) return [];
+    const queryList = Array.isArray(queries) ? queries : [queries];
+    const combinedQuery = queryList.filter(Boolean).join(' ');
+    const queryTf = buildTermFreq(combinedQuery);
+    const idfMap = this._computeIdfMap();
+
+    const anyHasEmbedding = this.index.chunks.some((c) => Array.isArray(c.embedding));
+    const queryEmbedding = anyHasEmbedding ? await this._tryGeminiEmbed(combinedQuery) : null;
+
+    const scored = this.index.chunks.map((ch) => {
+      const lexical = cosineSparse(queryTf, ch.tf || {}, idfMap);
+      let score = lexical;
+      if (queryEmbedding && Array.isArray(ch.embedding)) {
+        const semantic = cosineDense(queryEmbedding, ch.embedding);
+        score = 0.7 * semantic + 0.3 * lexical;
+      }
+      return {
+        id: ch.id,
+        docId: ch.docId,
+        docName: ch.docName,
+        chunkIndex: ch.chunkIndex,
+        text: ch.text,
+        score
+      };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, topK).filter((item) => item.score > 0.01);
+  }
+}
+
+module.exports = {
+  RagEngine,
+  chunkText,
+  tokenize
+};

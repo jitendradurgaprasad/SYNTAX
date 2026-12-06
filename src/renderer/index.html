@@ -17,6 +17,7 @@
       <nav class="nav-tabs">
         <button class="nav-tab active" data-view="chat">AI Chat</button>
         <button class="nav-tab" data-view="docs">Document Studio</button>
+        <button class="nav-tab" data-view="rag">Knowledge Base (RAG)</button>
         <button class="nav-tab" data-view="keys">API Keys</button>
         <button class="nav-tab" data-view="settings">Settings</button>
         <button class="nav-tab" data-view="manual">User Manual</button>
@@ -127,6 +128,7 @@
             </div>
           </div>
           <div class="chat-composer">
+            <button id="ragToggleBtn" class="rag-toggle-pill on" title="Use Local RAG Knowledge Base Agent in Chat">RAG: ON</button>
             <textarea id="chatInput" class="textarea" rows="1" placeholder="Ask SYNTAX anything... (Enter to send, Shift+Enter for new line)"></textarea>
             <button id="sendChatBtn" class="btn btn-primary">Send</button>
           </div>
@@ -169,7 +171,40 @@
         </div>
       </section>
 
-      <!-- VIEW 3: API KEYS -->
+      <!-- VIEW 3: KNOWLEDGE BASE (LOCAL RAG AGENT) -->
+      <section id="view-rag" class="view">
+        <div class="scroll-view">
+          <div class="card">
+            <h3>Local RAG Knowledge Base Agent</h3>
+            <p class="muted">
+              Index your local files, code folders, or notes right on your PC. When <strong>RAG: ON</strong> is active in AI Chat, SYNTAX's multi-step RAG Agent plans search queries, retrieves matching chunks via hybrid vector/TF-IDF search, and answers with source citations.
+            </p>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+              <button id="ragPickFilesBtn" class="btn btn-primary">+ Index Files</button>
+              <button id="ragPickFolderBtn" class="btn">+ Index Folder</button>
+              <button id="ragClearBtn" class="btn" style="color:var(--danger); margin-left:auto;">Clear Index</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Add Quick Note / Text to Knowledge Base</h3>
+            <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+              <input id="ragNoteTitle" class="input" type="text" placeholder="Note title (e.g. Project Architecture)" />
+              <textarea id="ragNoteContent" class="textarea" rows="3" placeholder="Paste text, study notes, or code snippets to index locally..."></textarea>
+              <div>
+                <button id="ragAddNoteBtn" class="btn btn-primary btn-sm">Index Note</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Indexed Documents (<span id="ragDocCount">0</span> docs • <span id="ragChunkCount">0</span> chunks)</h3>
+            <div id="ragDocsList" style="margin-top:10px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: API KEYS -->
       <section id="view-keys" class="view">
         <div class="scroll-view">
           <div class="card">

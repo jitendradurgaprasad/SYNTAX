@@ -8,12 +8,14 @@ const {
   screen,
   clipboard,
   nativeImage,
-  shell
+  shell,
+  dialog
 } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
 const { SyntaxStore } = require('./store');
 const { AiRouter } = require('./aiRouter');
+const { RagEngine } = require('./ragEngine');
 
 const isHiddenStart = process.argv.includes('--hidden');
 
@@ -27,6 +29,7 @@ let lastSelectionAnchor = { x: 0, y: 0 };
 
 let store;
 let router;
+let ragEngine;
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -56,7 +59,8 @@ function getPublicState() {
     keys: store.getApiKeys(),
     chats: store.getChats(),
     documents: store.getDocuments(),
-    settings: store.getSettings()
+    settings: store.getSettings(),
+    ragStats: ragEngine ? ragEngine.getStats() : { docCount: 0, chunkCount: 0, docs: [] }
   };
 }
 
@@ -422,7 +426,7 @@ function registerIpc() {
     return chat;
   });
 
-  ipcMain.handle('syntax:sendChatMessage', async (_, { chatId, message }) => {
+  ipcMain.handle('syntax:sendChatMessage', async (_, { chatId, message, useRag }) => {
     if (!store.hasActiveKeys()) {
       throw new Error('NO_API_KEYS: Please add at least one API key first.');
     }
@@ -431,13 +435,18 @@ function registerIpc() {
     const userChat = store.appendChatMessage(chatId, { role: 'user', content: message });
     broadcastState();
 
-    const result = await router.chat({ history, message });
+    const shouldUseRag = (useRag !== undefined ? useRag : store.getSettings().ragEnabled) && ragEngine?.hasChunks();
+    const result = shouldUseRag
+      ? await router.ragAgentChat({ history, message, ragEngine })
+      : await router.chat({ history, message });
+
     const updatedChat = store.appendChatMessage(userChat.id, {
       role: 'assistant',
       content: result.text,
       keyLabel: result.usedKey.label,
       provider: result.usedKey.provider,
-      model: result.usedKey.model
+      model: result.usedKey.model,
+      sources: result.sources || []
     });
     broadcastState();
     return { chat: updatedChat, usedKey: result.usedKey };
@@ -459,6 +468,60 @@ function registerIpc() {
     store.deleteDocument(id);
     broadcastState();
     return true;
+  });
+
+  // Local RAG Knowledge Base IPC
+  ipcMain.handle('syntax:ragGetStats', () => ragEngine.getStats());
+
+  ipcMain.handle('syntax:ragPickFiles', async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Select Files to Index into SYNTAX Knowledge Base',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        {
+          name: 'Text & Code Files',
+          extensions: ['txt', 'md', 'js', 'ts', 'py', 'json', 'html', 'css', 'cs', 'java', 'cpp', 'c', 'csv', 'log', 'yaml', 'yml', 'sql']
+        },
+        { name: 'All Files', extensions: ['*'] }
+      ]
+    });
+    if (res.canceled || !res.filePaths?.length) return [];
+    const added = await ragEngine.indexFilePaths(res.filePaths);
+    broadcastState();
+    return added;
+  });
+
+  ipcMain.handle('syntax:ragPickFolder', async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Select Project or Notes Folder to Index',
+      properties: ['openDirectory']
+    });
+    if (res.canceled || !res.filePaths?.length) return [];
+    const added = await ragEngine.indexFolder(res.filePaths[0]);
+    broadcastState();
+    return added;
+  });
+
+  ipcMain.handle('syntax:ragAddText', async (_, { name, content }) => {
+    const added = await ragEngine.addTextDocument({ name, content });
+    broadcastState();
+    return added;
+  });
+
+  ipcMain.handle('syntax:ragDeleteDoc', (_, id) => {
+    ragEngine.deleteDocument(id);
+    broadcastState();
+    return true;
+  });
+
+  ipcMain.handle('syntax:ragClearAll', () => {
+    ragEngine.clearAll();
+    broadcastState();
+    return true;
+  });
+
+  ipcMain.handle('syntax:ragSearch', async (_, query) => {
+    return ragEngine.search(query, 5);
   });
 
   ipcMain.handle('syntax:transformText', async (_, payload) => {
@@ -537,8 +600,10 @@ function registerIpc() {
 
 app.whenReady().then(() => {
   const dataPath = path.join(app.getPath('userData'), 'syntax-data.json');
+  const ragPath = path.join(app.getPath('userData'), 'syntax-rag-index.json');
   store = new SyntaxStore(dataPath);
   router = new AiRouter(store);
+  ragEngine = new RagEngine(ragPath, store);
 
   applyStartupSetting(store.getSettings().launchOnStartup);
   registerIpc();

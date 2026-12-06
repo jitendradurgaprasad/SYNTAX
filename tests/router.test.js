@@ -4,6 +4,7 @@ const os = require('os');
 const path = require('path');
 const { SyntaxStore, detectProviderFromKey } = require('../src/main/store');
 const { AiRouter } = require('../src/main/aiRouter');
+const { RagEngine, chunkText } = require('../src/main/ragEngine');
 
 async function runTests() {
   const tmpFile = path.join(os.tmpdir(), `syntax-test-${Date.now()}.json`);
@@ -87,7 +88,33 @@ async function runTests() {
     store.updateSettings({ floatingTabs: customTabs });
     assert.strictEqual(store.getSettings().floatingTabs[0].label, 'My Tab');
 
-    console.log('All SYNTAX store & multi-key router tests passed!');
+    // 6. Local RAG Engine & RAG Agent Chat
+    const ragIndexFile = path.join(os.tmpdir(), `syntax-rag-test-${Date.now()}.json`);
+    try {
+      assert.ok(chunkText('word '.repeat(300), 200, 40).length > 1);
+      const rag = new RagEngine(ragIndexFile, store, mockFetch);
+      await rag.addTextDocument({
+        name: 'architecture.md',
+        content: 'SYNTAX uses a native C# Windows hook (syntax-hook.exe) and Electron main process for global selection.'
+      });
+      assert.strictEqual(rag.getStats().docCount, 1);
+
+      const hits = await rag.search('Windows hook syntax-hook.exe', 3);
+      assert.ok(hits.length >= 1);
+      assert.strictEqual(hits[0].docName, 'architecture.md');
+
+      const ragReply = await router.ragAgentChat({
+        history: [],
+        message: 'How does SYNTAX detect selections on Windows?',
+        ragEngine: rag
+      });
+      assert.strictEqual(ragReply.sources.length, 1);
+      assert.strictEqual(ragReply.sources[0].docName, 'architecture.md');
+    } finally {
+      if (fs.existsSync(ragIndexFile)) fs.unlinkSync(ragIndexFile);
+    }
+
+    console.log('All SYNTAX store, RAG, & multi-key router tests passed!');
   } finally {
     if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
   }

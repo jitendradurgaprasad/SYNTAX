@@ -125,6 +125,66 @@ class AiRouter {
     return this.complete({ systemPrompt, messages, temperature: 0.6 });
   }
 
+  async ragAgentChat({ history, message, ragEngine }) {
+    if (!ragEngine || !ragEngine.hasChunks()) {
+      const res = await this.chat({ history, message });
+      return { ...res, sources: [] };
+    }
+
+    // Step 1: Agentic query expansion (fast via Groq)
+    let searchQueries = [message];
+    try {
+      const planRes = await this.complete({
+        systemPrompt:
+          'Extract 3 to 6 concise search keywords or short phrases from the user query to search a local document/code knowledge base. Return ONLY the keywords separated by spaces.',
+        messages: [{ role: 'user', content: message }],
+        temperature: 0.1,
+        preferProviders: ['groq']
+      });
+      if (planRes?.text) {
+        searchQueries.push(planRes.text.trim());
+      }
+    } catch {
+      // Proceed with original message query if planning step fails
+    }
+
+    // Step 2: Retrieve top matching chunks from local vector/TF-IDF index
+    const hits = await ragEngine.search(searchQueries, 5);
+    if (!hits || hits.length === 0) {
+      const res = await this.chat({ history, message });
+      return { ...res, sources: [] };
+    }
+
+    // Step 3: Grounded synthesis with source citations
+    const contextBlock = hits
+      .map((h, i) => `[Source ${i + 1}: ${h.docName} (chunk ${h.chunkIndex + 1})]\n${h.text}`)
+      .join('\n\n---\n\n');
+
+    const systemPrompt =
+      'You are SYNTAX RAG Agent, an intelligent local knowledge assistant. Use the retrieved local document context below to answer the user accurately. Cite source file names (e.g., [Source: filename]) when referencing retrieved facts. If the context does not contain the answer, say so clearly and still try to help.\n\n' +
+      `RETRIEVED LOCAL CONTEXT:\n${contextBlock}`;
+
+    const messages = [
+      ...(history || []).map((m) => ({ role: m.role, content: m.content })),
+      { role: 'user', content: message }
+    ];
+
+    const res = await this.complete({ systemPrompt, messages, temperature: 0.35 });
+    const seen = new Set();
+    const sources = [];
+    for (const h of hits) {
+      if (!seen.has(h.docName)) {
+        seen.add(h.docName);
+        sources.push({
+          docName: h.docName,
+          score: Math.round(Math.min(1, h.score) * 100),
+          preview: h.text.slice(0, 120)
+        });
+      }
+    }
+    return { ...res, sources };
+  }
+
   async _callProvider(keyEntry, { messages, systemPrompt, temperature }) {
     const { provider, key, model } = keyEntry;
 

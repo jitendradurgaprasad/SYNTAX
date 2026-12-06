@@ -19,6 +19,15 @@ contextBridge.exposeInMainWorld('syntaxAPI', {
   saveDocument: (doc) => ipcRenderer.invoke('syntax:saveDocument', doc),
   deleteDocument: (id) => ipcRenderer.invoke('syntax:deleteDocument', id),
 
+  // Local RAG Knowledge Base
+  ragGetStats: () => ipcRenderer.invoke('syntax:ragGetStats'),
+  ragPickFiles: () => ipcRenderer.invoke('syntax:ragPickFiles'),
+  ragPickFolder: () => ipcRenderer.invoke('syntax:ragPickFolder'),
+  ragAddText: (payload) => ipcRenderer.invoke('syntax:ragAddText', payload),
+  ragDeleteDoc: (id) => ipcRenderer.invoke('syntax:ragDeleteDoc', id),
+  ragClearAll: () => ipcRenderer.invoke('syntax:ragClearAll'),
+  ragSearch: (query) => ipcRenderer.invoke('syntax:ragSearch', query),
+
   // Text Transform
   transformText: (payload) => ipcRenderer.invoke('syntax:transformText', payload),
 

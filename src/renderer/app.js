@@ -3,7 +3,8 @@ let appState = {
   keys: [],
   chats: [],
   documents: [],
-  settings: { launchOnStartup: true, selectionAssistantEnabled: true }
+  settings: { launchOnStartup: true, selectionAssistantEnabled: true, ragEnabled: true, theme: 'light' },
+  ragStats: { docCount: 0, chunkCount: 0, docs: [] }
 };
 
 let currentView = 'chat';
@@ -336,6 +337,19 @@ function renderActiveChatMessages() {
       el.appendChild(body);
     }
 
+    if (m.role === 'assistant' && Array.isArray(m.sources) && m.sources.length > 0) {
+      const srcWrap = document.createElement('div');
+      srcWrap.className = 'rag-sources';
+      for (const s of m.sources) {
+        const chip = document.createElement('span');
+        chip.className = 'rag-chip';
+        chip.title = s.preview || '';
+        chip.textContent = `📄 ${s.docName} (${s.score}%)`;
+        srcWrap.appendChild(chip);
+      }
+      el.appendChild(srcWrap);
+    }
+
     if (m.role === 'assistant' && m.keyLabel) {
       const meta = document.createElement('div');
       meta.className = 'msg-meta';
@@ -373,7 +387,11 @@ async function handleSendChat() {
       const created = await window.syntaxAPI.createChat();
       activeChatId = created.id;
     }
-    const res = await window.syntaxAPI.sendChatMessage({ chatId: activeChatId, message: text });
+    const res = await window.syntaxAPI.sendChatMessage({
+      chatId: activeChatId,
+      message: text,
+      useRag: appState.settings?.ragEnabled !== false
+    });
     activeChatId = res.chat.id;
     const lastMsg = res.chat.messages[res.chat.messages.length - 1];
     if (lastMsg && lastMsg.role === 'assistant') {
@@ -712,17 +730,92 @@ function applyTheme(theme) {
   }
 }
 
+function renderRag() {
+  const stats = appState.ragStats || { docCount: 0, chunkCount: 0, docs: [] };
+  if ($('ragDocCount')) $('ragDocCount').textContent = stats.docCount || 0;
+  if ($('ragChunkCount')) $('ragChunkCount').textContent = stats.chunkCount || 0;
+
+  const toggleBtn = $('ragToggleBtn');
+  if (toggleBtn) {
+    const ragOn = appState.settings?.ragEnabled !== false;
+    toggleBtn.classList.toggle('on', ragOn);
+    toggleBtn.textContent = stats.chunkCount > 0 ? `RAG: ${ragOn ? 'ON' : 'OFF'} (${stats.docCount})` : `RAG: ${ragOn ? 'ON' : 'OFF'}`;
+  }
+
+  const list = $('ragDocsList');
+  if (!list) return;
+  list.innerHTML = '';
+
+  if (!stats.docs || stats.docs.length === 0) {
+    list.innerHTML = '<div class="muted">No files indexed yet. Click <strong>+ Index Files</strong> or <strong>+ Index Folder</strong> above.</div>';
+    return;
+  }
+
+  for (const d of stats.docs) {
+    const row = document.createElement('div');
+    row.className = 'key-row';
+    row.innerHTML = `
+      <div style="min-width:0; flex:1;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <strong class="rag-doc-name"></strong>
+          <span class="badge">${d.mode || 'local-tfidf'}</span>
+          <span class="muted">${d.chunkCount} chunks</span>
+        </div>
+        <div class="muted" style="font-size:12px; margin-top:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>
+      </div>
+      <button class="btn btn-sm del-rag-btn" style="color:var(--danger);">Remove</button>
+    `;
+    row.querySelector('.rag-doc-name').textContent = d.name;
+    row.querySelectorAll('.muted')[1].textContent = d.sourcePath || `${d.charCount} chars`;
+    row.querySelector('.del-rag-btn').addEventListener('click', () => {
+      window.syntaxAPI.ragDeleteDoc(d.id);
+    });
+    list.appendChild(row);
+  }
+}
+
 function renderAll() {
   applyTheme(appState.settings?.theme || 'light');
   renderStatusPill();
   updateGateVisibility();
   renderChats();
   renderDocs();
+  renderRag();
   renderKeys();
   renderSettings();
 }
 
 // Wire UI events
+$('ragToggleBtn')?.addEventListener('click', () => {
+  const cur = appState.settings?.ragEnabled !== false;
+  window.syntaxAPI.updateSettings({ ragEnabled: !cur });
+});
+
+$('ragPickFilesBtn')?.addEventListener('click', async () => {
+  const added = await window.syntaxAPI.ragPickFiles();
+  if (added?.length) showToast(`Indexed ${added.length} file(s) into Knowledge Base.`, 'success');
+});
+
+$('ragPickFolderBtn')?.addEventListener('click', async () => {
+  const added = await window.syntaxAPI.ragPickFolder();
+  if (added?.length) showToast(`Indexed ${added.length} file(s) from folder.`, 'success');
+});
+
+$('ragAddNoteBtn')?.addEventListener('click', async () => {
+  const name = $('ragNoteTitle').value.trim() || 'Quick Note';
+  const content = $('ragNoteContent').value.trim();
+  if (!content) return showToast('Enter some note text to index.', 'error');
+  await window.syntaxAPI.ragAddText({ name, content });
+  $('ragNoteTitle').value = '';
+  $('ragNoteContent').value = '';
+  showToast(`Indexed "${name}" into Knowledge Base.`, 'success');
+});
+
+$('ragClearBtn')?.addEventListener('click', async () => {
+  await window.syntaxAPI.ragClearAll();
+  showToast('Knowledge Base cleared.', 'info');
+});
+
 $('themeToggleBtn')?.addEventListener('click', () => {
   const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
   const next = current === 'dark' ? 'light' : 'dark';

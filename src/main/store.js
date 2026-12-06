@@ -33,6 +33,7 @@ const DEFAULT_DATA = {
   settings: {
     launchOnStartup: true,
     selectionAssistantEnabled: true,
+    ragEnabled: true,
     theme: 'light',
     floatingTabs: DEFAULT_FLOATING_TABS
   }

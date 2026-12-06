@@ -1,8 +1,10 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const pdfParse = require('pdf-parse');
 
 const ALLOWED_EXTENSIONS = new Set([
+  '.pdf',
   '.txt', '.md', '.markdown', '.js', '.jsx', '.ts', '.tsx', '.py', '.json',
   '.html', '.htm', '.css', '.scss', '.cs', '.java', '.c', '.cpp', '.h',
   '.hpp', '.go', '.rs', '.rb', '.php', '.sql', '.yaml', '.yml', '.xml',
@@ -219,8 +221,17 @@ class RagEngine {
     for (const fp of filePaths) {
       try {
         const stat = fs.statSync(fp);
-        if (stat.isFile() && stat.size <= 2 * 1024 * 1024) {
-          const content = fs.readFileSync(fp, 'utf8');
+        if (stat.isFile() && stat.size <= 20 * 1024 * 1024) {
+          const ext = path.extname(fp).toLowerCase();
+          let content = '';
+          if (ext === '.pdf') {
+            const buffer = fs.readFileSync(fp);
+            const parsed = await pdfParse(buffer);
+            content = parsed?.text || '';
+          } else {
+            content = fs.readFileSync(fp, 'utf8');
+          }
+          if (!content.trim()) continue;
           const doc = await this.addTextDocument({
             name: path.basename(fp),
             sourcePath: fp,

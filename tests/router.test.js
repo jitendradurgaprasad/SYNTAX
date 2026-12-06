@@ -110,6 +110,29 @@ async function runTests() {
       });
       assert.strictEqual(ragReply.sources.length, 1);
       assert.strictEqual(ragReply.sources[0].docName, 'architecture.md');
+
+      // 7. PDF extraction & indexing via pdf-parse
+      const tmpPdf = path.join(os.tmpdir(), `syntax-test-${Date.now()}.pdf`);
+      const minimalPdf = Buffer.from(
+        '%PDF-1.1\n' +
+        '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n' +
+        '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n' +
+        '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n' +
+        '4 0 obj << /Length 62 >> stream\nBT /F1 18 Tf 10 100 Td (Kurtosis measures tail heaviness) Tj ET\nendstream endobj\n' +
+        '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n' +
+        'xref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000352 00000 n \n' +
+        'trailer << /Size 6 /Root 1 0 R >>\nstartxref\n422\n%%EOF',
+        'utf8'
+      );
+      fs.writeFileSync(tmpPdf, minimalPdf);
+      try {
+        const pdfDocs = await rag.indexFilePaths([tmpPdf]);
+        assert.strictEqual(pdfDocs.length, 1);
+        const pdfHits = await rag.search('Kurtosis tail heaviness', 3);
+        assert.ok(pdfHits.some((h) => h.docName === path.basename(tmpPdf)));
+      } finally {
+        if (fs.existsSync(tmpPdf)) fs.unlinkSync(tmpPdf);
+      }
     } finally {
       if (fs.existsSync(ragIndexFile)) fs.unlinkSync(ragIndexFile);
     }

@@ -479,8 +479,8 @@ function registerIpc() {
       properties: ['openFile', 'multiSelections'],
       filters: [
         {
-          name: 'Text & Code Files',
-          extensions: ['txt', 'md', 'js', 'ts', 'py', 'json', 'html', 'css', 'cs', 'java', 'cpp', 'c', 'csv', 'log', 'yaml', 'yml', 'sql']
+          name: 'PDFs, Text & Code Files',
+          extensions: ['pdf', 'txt', 'md', 'js', 'ts', 'py', 'json', 'html', 'css', 'cs', 'java', 'cpp', 'c', 'csv', 'log', 'yaml', 'yml', 'sql']
         },
         { name: 'All Files', extensions: ['*'] }
       ]

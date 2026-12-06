@@ -11,7 +11,7 @@
   - **Replace Selection (`Shift + Alt`)**, **Copy**, or **Open in Chat** directly from the popup.
   - All floating action tabs can be customized, renamed, or edited in **Settings → Floating SYNTAX Icon Tabs**.
 - **Local RAG Knowledge Base Agent**:
-  - Index local files, project folders, or quick notes in the **Knowledge Base (RAG)** tab.
+  - Index local **PDFs** (including 15–20+ page documents), files, project folders, or quick notes in the **Knowledge Base (RAG)** tab.
   - Uses hybrid retrieval (Gemini vector embeddings when available + local TF-IDF cosine similarity) and a multi-step query-planning agent in **AI Chat** (`RAG: ON / OFF`) with source citation chips.
 - **Global AI Chatbot (`Ctrl + Shift + Alt`)**:
   - Press `Ctrl + Shift + Alt` (or `Ctrl + Shift + Alt + Space`) anywhere on your desktop to open SYNTAX directly into a **new chat**, while keeping previous chats saved.

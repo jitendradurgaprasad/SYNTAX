@@ -1,15 +1,22 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Automation;
 using System.Windows.Forms;
 
+[assembly: AssemblyTitle("SYNTAX Selection Helper")]
+[assembly: AssemblyDescription("Windows selection and hotkey helper for SYNTAX")]
+[assembly: AssemblyProduct("SYNTAX")]
+[assembly: AssemblyVersion("1.3.5.0")]
+[assembly: AssemblyFileVersion("1.3.5.0")]
+
 namespace SyntaxHook
 {
-    internal static class Program
+    public static class Program
     {
         private const int WH_KEYBOARD_LL = 13;
         private const int WH_MOUSE_LL = 14;
@@ -133,7 +140,7 @@ namespace SyntaxHook
         private static int _selectionSeq = 0;
 
         [STAThread]
-        static void Main(string[] args)
+        public static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
             Console.InputEncoding = Encoding.UTF8;

@@ -1,6 +1,6 @@
 {
   "name": "syntax-ai",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "description": "SYNTAX — System-wide AI writing, prompt optimization, document studio, and multi-key chatbot desktop assistant.",
   "main": "src/main/main.js",
   "scripts": {
@@ -23,8 +23,19 @@
     ],
     "extraResources": [
       {
-        "from": "build/syntax-hook.exe",
-        "to": "syntax-hook.exe"
+        "from": "build",
+        "to": ".",
+        "filter": [
+          "syntax-hook.exe"
+        ]
+      },
+      {
+        "from": "src/native",
+        "to": "native",
+        "filter": [
+          "SyntaxHook.cs",
+          "run-hook.ps1"
+        ]
       }
     ],
     "win": {

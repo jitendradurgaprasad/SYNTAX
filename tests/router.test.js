@@ -5,6 +5,7 @@ const path = require('path');
 const { SyntaxStore, detectProviderFromKey } = require('../src/main/store');
 const { AiRouter } = require('../src/main/aiRouter');
 const { RagEngine, chunkText } = require('../src/main/ragEngine');
+const { getHookPaths, resolveHookLaunchTarget, createHookController } = require('../src/main/hookRunner');
 
 async function runTests() {
   const tmpFile = path.join(os.tmpdir(), `syntax-test-${Date.now()}.json`);
@@ -123,6 +124,80 @@ async function runTests() {
     } finally {
       if (fs.existsSync(ragIndexFile)) fs.unlinkSync(ragIndexFile);
     }
+
+    // 8. Native hook fallback & ENOENT crash resilience
+    const { EventEmitter } = require('events');
+    const packedPaths = getHookPaths({
+      isPackaged: true,
+      resourcesPath: 'C:\\Program Files\\SYNTAX\\resources',
+      appMainDir: 'C:\\Program Files\\SYNTAX\\resources\\app.asar\\src\\main'
+    });
+    assert.strictEqual(
+      packedPaths.exePath,
+      path.join('C:\\Program Files\\SYNTAX\\resources', 'syntax-hook.exe')
+    );
+    assert.strictEqual(
+      packedPaths.fallbackScriptPath,
+      path.join('C:\\Program Files\\SYNTAX\\resources', 'native', 'run-hook.ps1')
+    );
+
+    const exeTarget = resolveHookLaunchTarget(packedPaths, 4242, {
+      existsSync: () => true
+    });
+    assert.strictEqual(exeTarget.mode, 'exe');
+    assert.strictEqual(exeTarget.command, packedPaths.exePath);
+
+    // When syntax-hook.exe is missing (e.g. deleted/quarantined by AV), fall back to PowerShell
+    const psTarget = resolveHookLaunchTarget(packedPaths, 4242, {
+      existsSync: (p) => p !== packedPaths.exePath
+    });
+    assert.strictEqual(psTarget.mode, 'powershell');
+    assert.strictEqual(psTarget.command, 'powershell.exe');
+    assert.ok(psTarget.args.includes(packedPaths.fallbackScriptPath));
+    assert.ok(psTarget.args.includes(packedPaths.fallbackCsPath));
+
+    // When neither exists, return null cleanly instead of throwing
+    assert.strictEqual(
+      resolveHookLaunchTarget(packedPaths, 4242, { existsSync: () => false }),
+      null
+    );
+
+    // When spawning exe emits ENOENT asynchronously, controller catches it and switches to fallback
+    const spawnedCommands = [];
+    const statusEvents = [];
+    const controller = createHookController({
+      paths: packedPaths,
+      pid: 9999,
+      existsSync: () => true,
+      spawnFn: (cmd) => {
+        spawnedCommands.push(cmd);
+        const proc = new EventEmitter();
+        proc.stdin = new EventEmitter();
+        proc.stdin.write = () => true;
+        proc.stdout = new EventEmitter();
+        proc.stderr = new EventEmitter();
+        proc.kill = () => { proc.killed = true; };
+        if (cmd === packedPaths.exePath) {
+          process.nextTick(() => {
+            const err = new Error(`spawn ${cmd} ENOENT`);
+            err.code = 'ENOENT';
+            proc.emit('error', err);
+          });
+        } else {
+          process.nextTick(() => {
+            proc.stdout.emit('data', Buffer.from('{"type":"ready"}\n'));
+          });
+        }
+        return proc;
+      },
+      onStatusChange: (s) => statusEvents.push(s)
+    });
+
+    assert.strictEqual(controller.start(), true);
+    await new Promise((r) => setTimeout(r, 40));
+    controller.stop();
+    assert.deepStrictEqual(spawnedCommands, [packedPaths.exePath, 'powershell.exe']);
+    assert.ok(statusEvents.some((s) => s.active === true && s.mode === 'powershell'));
 
     console.log('All SYNTAX store, RAG, & multi-key router tests passed!');
   } finally {

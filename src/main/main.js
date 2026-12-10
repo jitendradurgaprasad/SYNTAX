@@ -12,7 +12,7 @@ const {
   dialog
 } = require('electron');
 const path = require('path');
-const { spawn } = require('child_process');
+const { createHookController, getHookPaths } = require('./hookRunner');
 const { SyntaxStore } = require('./store');
 const { AiRouter } = require('./aiRouter');
 const { RagEngine } = require('./ragEngine');
@@ -22,7 +22,7 @@ const isHiddenStart = process.argv.includes('--hidden');
 let mainWindow = null;
 let popupWindow = null;
 let tray = null;
-let hookProcess = null;
+let hookController = null;
 let isQuitting = false;
 let currentSelectionHwnd = 0;
 let lastSelectionAnchor = { x: 0, y: 0 };
@@ -44,13 +44,6 @@ if (!gotLock) {
 
 function getIconPath() {
   return path.join(__dirname, '..', 'assets', 'icon.png');
-}
-
-function getHookExePath() {
-  if (app.isPackaged) {
-    return path.join(process.resourcesPath, 'syntax-hook.exe');
-  }
-  return path.join(__dirname, '..', '..', 'build', 'syntax-hook.exe');
 }
 
 function getPublicState() {
@@ -260,12 +253,8 @@ function triggerNewChatShortcut() {
 }
 
 function sendHookCmd(obj) {
-  if (hookProcess && hookProcess.stdin && !hookProcess.stdin.destroyed) {
-    try {
-      hookProcess.stdin.write(JSON.stringify(obj) + '\n');
-    } catch {
-      // ignore
-    }
+  if (hookController) {
+    hookController.send(obj);
   }
 }
 
@@ -274,48 +263,34 @@ function syncHookSelectionState() {
   sendHookCmd({ cmd: 'enable_selection', value: !!enabled });
 }
 
+function handleHookMessage(msg) {
+  if (msg.type === 'ready') {
+    syncHookSelectionState();
+  } else if (msg.type === 'hotkey') {
+    triggerNewChatShortcut();
+  } else if (msg.type === 'replace_hotkey') {
+    if (popupWindow && !popupWindow.isDestroyed() && popupWindow.isVisible()) {
+      popupWindow.webContents.send('syntax:triggerReplace');
+    }
+  } else if (msg.type === 'selection') {
+    showSelectionPill(msg);
+  } else if (msg.type === 'outside_click') {
+    hideSelectionPopup();
+  }
+}
+
 function startNativeHook() {
-  const hookExe = getHookExePath();
-  hookProcess = spawn(hookExe, [`--ignore-pid=${process.pid}`], {
-    stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true
+  const paths = getHookPaths({
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    appMainDir: __dirname
   });
-
-  let buffer = '';
-  hookProcess.stdout.on('data', (chunk) => {
-    buffer += chunk.toString('utf8');
-    let nlIdx;
-    while ((nlIdx = buffer.indexOf('\n')) !== -1) {
-      const line = buffer.slice(0, nlIdx).trim();
-      buffer = buffer.slice(nlIdx + 1);
-      if (!line) continue;
-
-      try {
-        const msg = JSON.parse(line);
-        if (msg.type === 'ready') {
-          syncHookSelectionState();
-        } else if (msg.type === 'hotkey') {
-          triggerNewChatShortcut();
-        } else if (msg.type === 'replace_hotkey') {
-          if (popupWindow && !popupWindow.isDestroyed() && popupWindow.isVisible()) {
-            popupWindow.webContents.send('syntax:triggerReplace');
-          }
-        } else if (msg.type === 'selection') {
-          showSelectionPill(msg);
-        } else if (msg.type === 'outside_click') {
-          hideSelectionPopup();
-        }
-      } catch (err) {
-        console.error('Hook parse error:', err);
-      }
-    }
+  hookController = createHookController({
+    paths,
+    pid: process.pid,
+    onMessage: handleHookMessage
   });
-
-  hookProcess.on('exit', () => {
-    if (!isQuitting) {
-      setTimeout(startNativeHook, 1500);
-    }
-  });
+  hookController.start();
 }
 
 function updateTrayMenu() {
@@ -621,8 +596,8 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   isQuitting = true;
   globalShortcut.unregisterAll();
-  if (hookProcess && !hookProcess.killed) {
-    hookProcess.kill();
+  if (hookController) {
+    hookController.stop();
   }
 });
 

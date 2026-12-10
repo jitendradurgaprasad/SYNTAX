@@ -42,6 +42,10 @@ npm test
 npm start
 ```
 
+## Antivirus & Previous Version Note (`v1.3.4` → `v1.3.5`)
+- **Known issue in `v1.3.4` (and earlier):** Because `syntax-hook.exe` is an unsigned helper executable that listens for global text selections and keyboard shortcuts (`Ctrl + Shift + Alt`, `Shift + Alt`), **McAfee** and some other strict antivirus software can falsely flag and delete/quarantine `resources/syntax-hook.exe` after installation. In `v1.3.4` and earlier, this caused SYNTAX to crash on startup with `Error: spawn ... syntax-hook.exe ENOENT`.
+- **Fixed in `v1.3.5`:** SYNTAX now catches missing or blocked hook executable errors without crashing and automatically falls back to running `SyntaxHook.cs` through Windows' signed PowerShell (`resources/native/run-hook.ps1`). If you saw the `syntax-hook.exe ENOENT` error on `v1.3.4`, update to **`v1.3.5` or later** (and optionally add the SYNTAX install folder to your antivirus exclusions if your AV restricts global hooks).
+
 ## Code Signing Policy
 Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 

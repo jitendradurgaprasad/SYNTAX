@@ -13,6 +13,7 @@ const {
 } = require('electron');
 const path = require('path');
 const { createHookController, getHookPaths } = require('./hookRunner');
+const { isLikelyCode, CODING_LANGUAGES } = require('./codeUtils');
 const { SyntaxStore } = require('./store');
 const { AiRouter } = require('./aiRouter');
 const { RagEngine } = require('./ragEngine');
@@ -217,6 +218,8 @@ function showSelectionPill(payload) {
     hwnd: currentSelectionHwnd,
     x: pos.x,
     y: pos.y,
+    isCode: isLikelyCode(payload.text),
+    codingLanguages: CODING_LANGUAGES,
     floatingTabs: store.getSettings().floatingTabs || []
   });
 

@@ -5,6 +5,8 @@ const TRANSFORM_PROMPTS = {
     'You are SYNTAX, a prompt compression and optimization specialist. Rewrite the user text into a highly efficient, low-token AI prompt that keeps every constraint, goal, and instruction crystal clear using minimal tokens. Return ONLY the optimized prompt.',
   coding:
     'You are SYNTAX, an expert software engineer. Analyze the provided code, fix any syntax errors, bugs, or logical mistakes, and rewrite it to be clean, idiomatic, and maximally efficient while preserving behavior. Return ONLY the corrected, efficient code without extra prose.',
+  convert_language:
+    'You are SYNTAX, an expert polyglot software engineer. Convert the provided code accurately into the requested target programming language while preserving its logic, edge cases, and behavior. Return ONLY the converted code without prose or markdown fences.',
   custom:
     'You are SYNTAX, an intelligent writing and editing assistant. Follow the user instruction precisely on the provided text. Return ONLY the resulting text unless explanation is requested.'
 };
@@ -95,21 +97,29 @@ class AiRouter {
     throw new Error(`All ${candidates.length} configured API key(s) failed:\n• ${errors.join('\n• ')}`);
   }
 
-  async transformText({ text, mode, customInstruction, customPrompt }) {
-    const systemPrompt = customPrompt || TRANSFORM_PROMPTS[mode] || TRANSFORM_PROMPTS.custom;
+  async transformText({ text, mode, customInstruction, customPrompt, targetLanguage }) {
+    let systemPrompt = customPrompt || TRANSFORM_PROMPTS[mode] || TRANSFORM_PROMPTS.custom;
     let userPrompt = text;
-    if (mode === 'custom' && customInstruction) {
+    if (mode === 'convert_language') {
+      const lang = (targetLanguage || '').trim();
+      if (!lang) {
+        throw new Error('Target programming language is required for code conversion.');
+      }
+      systemPrompt = `You are SYNTAX, an expert polyglot software engineer. Convert the provided code into clean, idiomatic ${lang} while preserving its exact logic, edge cases, and behavior. Use standard ${lang} syntax and conventions. Return ONLY the converted ${lang} code with no explanation, preamble, or markdown code fences.`;
+      userPrompt = `Convert the following code to ${lang}:\n\n${text}`;
+    } else if (mode === 'custom' && customInstruction) {
       userPrompt = `Instruction: ${customInstruction.trim()}\n\nText:\n${text}`;
     }
     // Use Groq first for instant syntax/grammar correction and coding tasks
-    const preferProviders = mode === 'syntax_fix' || mode === 'coding' ? ['groq'] : null;
+    const isCodeMode = mode === 'coding' || mode === 'convert_language';
+    const preferProviders = mode === 'syntax_fix' || isCodeMode ? ['groq'] : null;
     const res = await this.complete({
       systemPrompt,
       messages: [{ role: 'user', content: userPrompt }],
-      temperature: mode === 'syntax_fix' || mode === 'low_token_prompt' || mode === 'coding' ? 0.2 : 0.45,
+      temperature: mode === 'syntax_fix' || mode === 'low_token_prompt' || isCodeMode ? 0.2 : 0.45,
       preferProviders
     });
-    if (mode === 'coding' || mode === 'syntax_fix') {
+    if (isCodeMode || mode === 'syntax_fix') {
       res.text = stripOuterCodeFences(res.text);
     }
     return res;

@@ -6,6 +6,7 @@ const { SyntaxStore, detectProviderFromKey } = require('../src/main/store');
 const { AiRouter } = require('../src/main/aiRouter');
 const { RagEngine, chunkText } = require('../src/main/ragEngine');
 const { getHookPaths, resolveHookLaunchTarget, createHookController } = require('../src/main/hookRunner');
+const { isLikelyCode, CODING_LANGUAGES } = require('../src/main/codeUtils');
 
 async function runTests() {
   const tmpFile = path.join(os.tmpdir(), `syntax-test-${Date.now()}.json`);
@@ -198,6 +199,48 @@ async function runTests() {
     controller.stop();
     assert.deepStrictEqual(spawnedCommands, [packedPaths.exePath, 'powershell.exe']);
     assert.ok(statusEvents.some((s) => s.active === true && s.mode === 'powershell'));
+
+    // 9. Code detection & convert_language transformation
+    assert.strictEqual(isLikelyCode('const sum = (a, b) => a + b;'), true);
+    assert.strictEqual(isLikelyCode('def greet(name):\n    print(f"Hello {name}")'), true);
+    assert.strictEqual(isLikelyCode('public static void Main(string[] args) { Console.WriteLine("hi"); }'), true);
+    assert.strictEqual(isLikelyCode('SELECT id, name FROM users WHERE active = 1;'), true);
+    assert.strictEqual(isLikelyCode('<button onClick={() => save()}>Save</button>'), true);
+    assert.strictEqual(isLikelyCode('#include <iostream>'), true);
+
+    assert.strictEqual(isLikelyCode('Please fix the grammar in this sentence.'), false);
+    assert.strictEqual(isLikelyCode('Write a short essay about the class return policy.'), false);
+    assert.strictEqual(isLikelyCode('Summarize the quarterly report in 3 bullet points.'), false);
+    assert.strictEqual(isLikelyCode(''), false);
+
+    assert.ok(CODING_LANGUAGES.length >= 15);
+    assert.ok(CODING_LANGUAGES.includes('Python') && CODING_LANGUAGES.includes('Rust'));
+
+    // Verify convert_language strips fences, prioritizes Groq, and rejects empty targetLanguage
+    let capturedBody = null;
+    const fenceRouter = new AiRouter(store, async (url, init) => {
+      capturedBody = JSON.parse(init.body);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{ message: { content: '```python\ndef add(a, b):\n    return a + b\n```' } }]
+        })
+      };
+    });
+    const converted = await fenceRouter.transformText({
+      text: 'function add(a, b) { return a + b; }',
+      mode: 'convert_language',
+      targetLanguage: 'Python'
+    });
+    assert.strictEqual(converted.usedKey.provider, 'groq');
+    assert.strictEqual(converted.text, 'def add(a, b):\n    return a + b');
+    assert.ok(capturedBody.messages[0].content.includes('Python'));
+
+    await assert.rejects(
+      () => fenceRouter.transformText({ text: 'x = 1', mode: 'convert_language', targetLanguage: '' }),
+      /Target programming language is required/
+    );
 
     console.log('All SYNTAX store, RAG, & multi-key router tests passed!');
   } finally {

@@ -104,12 +104,15 @@
       display: flex;
       flex-direction: column;
       gap: 5px;
+      max-height: 295px;
+      overflow-y: auto;
     }
 
     .opt-btn {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
       width: 100%;
       padding: 9px 12px;
       background: #161c30;
@@ -120,16 +123,93 @@
       font-weight: 600;
       cursor: pointer;
       text-align: left;
-      transition: background 0.12s;
+      transition: background 0.12s, opacity 0.12s;
     }
-    .opt-btn:hover {
+    .opt-btn:hover:not(:disabled) {
       background: #1f2744;
       border-color: rgba(124, 92, 255, 0.5);
+    }
+    .opt-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .opt-title-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .opt-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #38bdf8;
+      flex-shrink: 0;
+    }
+    .opt-btn:disabled .opt-icon {
+      background: rgba(148, 163, 184, 0.12);
+      color: #94a3b8;
     }
     .opt-sub {
       font-size: 11px;
       color: #94a3b8;
       font-weight: 400;
+      text-align: right;
+    }
+
+    .lang-box {
+      display: none;
+      flex-direction: column;
+      padding: 8px 10px 10px;
+      gap: 8px;
+    }
+    .lang-box.open { display: flex; }
+
+    .lang-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .lang-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #cbd5e1;
+      letter-spacing: 0.03em;
+    }
+    .lang-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      max-height: 215px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .lang-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      background: #161c30;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 8px;
+      color: #eef2ff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .lang-btn:hover {
+      background: #1f2744;
+      border-color: rgba(56, 189, 248, 0.65);
+    }
+    .lang-arrow {
+      color: #38bdf8;
+      font-size: 11px;
     }
 
     .other-box {
@@ -244,6 +324,15 @@
 
     <div id="optionsList" class="options"></div>
 
+    <div id="langBox" class="lang-box">
+      <div class="lang-top">
+        <span class="lang-title">Convert code to language</span>
+        <button id="langBackBtn" class="btn-sm" style="padding:4px 9px; font-size:11px;">← Back</button>
+      </div>
+      <input id="langSearchInput" class="input" type="text" placeholder="Filter or type any language (e.g. Python, Rust)…" />
+      <div id="langGrid" class="lang-grid"></div>
+    </div>
+
     <div id="otherBox" class="other-box">
       <input id="otherInput" class="input" type="text" placeholder="Type your purpose (e.g. 'Make it shorter')" />
       <button id="otherRunBtn" class="btn-primary">Go</button>
@@ -262,7 +351,7 @@
           <line x1="4" y1="32" x2="92" y2="32" stroke="rgba(148,163,184,0.28)" stroke-width="1" />
           <path class="kurtosis-path" d="M 4 31 C 22 31, 32 30, 40 16 C 45 7, 47 4, 48 4 C 49 4, 51 7, 56 16 C 64 30, 74 31, 92 31" />
         </svg>
-        <span>Generating response…</span>
+        <span id="loadingLabel">Generating response…</span>
       </div>
     </div>
 

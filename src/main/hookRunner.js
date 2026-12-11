@@ -3,26 +3,39 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 /**
- * Resolve primary executable and PowerShell fallback paths for the Windows hook.
+ * Resolve native hook paths for the active OS (Windows or macOS).
  */
-function getHookPaths({ isPackaged, resourcesPath, appMainDir }) {
-  if (isPackaged) {
+function getHookPaths({ isPackaged, resourcesPath, appMainDir, platform = process.platform }) {
+  if (platform === 'darwin') {
     return {
-      exePath: path.join(resourcesPath, 'syntax-hook.exe'),
-      fallbackScriptPath: path.join(resourcesPath, 'native', 'run-hook.ps1'),
-      fallbackCsPath: path.join(resourcesPath, 'native', 'SyntaxHook.cs')
+      platform,
+      exePath: isPackaged
+        ? path.join(resourcesPath, 'syntax-hook-mac')
+        : path.join(appMainDir, '..', '..', 'build', 'syntax-hook-mac'),
+      fallbackScriptPath: null,
+      fallbackCsPath: null
     };
   }
-  return {
-    exePath: path.join(appMainDir, '..', '..', 'build', 'syntax-hook.exe'),
-    fallbackScriptPath: path.join(appMainDir, '..', 'native', 'run-hook.ps1'),
-    fallbackCsPath: path.join(appMainDir, '..', 'native', 'SyntaxHook.cs')
-  };
+  if (platform === 'win32') {
+    return {
+      platform,
+      exePath: isPackaged
+        ? path.join(resourcesPath, 'syntax-hook.exe')
+        : path.join(appMainDir, '..', '..', 'build', 'syntax-hook.exe'),
+      fallbackScriptPath: isPackaged
+        ? path.join(resourcesPath, 'native', 'run-hook.ps1')
+        : path.join(appMainDir, '..', 'native', 'run-hook.ps1'),
+      fallbackCsPath: isPackaged
+        ? path.join(resourcesPath, 'native', 'SyntaxHook.cs')
+        : path.join(appMainDir, '..', 'native', 'SyntaxHook.cs')
+    };
+  }
+  return { platform, exePath: null, fallbackScriptPath: null, fallbackCsPath: null };
 }
 
 /**
- * Choose the hook launch command, falling back to PowerShell Add-Type if the
- * precompiled syntax-hook.exe is missing or blocked (e.g., quarantined by AV).
+ * Choose the hook launch command, falling back to PowerShell Add-Type on Windows
+ * if the precompiled syntax-hook.exe is missing or blocked (e.g., quarantined by AV).
  */
 function resolveHookLaunchTarget(paths, pid, { preferFallback = false, existsSync = fs.existsSync } = {}) {
   if (!preferFallback && paths.exePath && existsSync(paths.exePath)) {
@@ -34,6 +47,7 @@ function resolveHookLaunchTarget(paths, pid, { preferFallback = false, existsSyn
   }
 
   if (
+    paths.platform === 'win32' &&
     paths.fallbackScriptPath &&
     paths.fallbackCsPath &&
     existsSync(paths.fallbackScriptPath) &&

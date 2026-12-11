@@ -24,6 +24,10 @@ const LANG_SWITCH_ICON_SVG =
 
 const $ = (id) => document.getElementById(id);
 
+if ($('replaceKeyHint') && navigator.platform.toUpperCase().includes('MAC')) {
+  $('replaceKeyHint').textContent = '(Shift + ⌥)';
+}
+
 function getLanguagesList() {
   return Array.isArray(payload.codingLanguages) && payload.codingLanguages.length > 0
     ? payload.codingLanguages

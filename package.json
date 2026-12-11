@@ -1,11 +1,13 @@
 {
   "name": "syntax-ai",
-  "version": "1.3.6",
+  "version": "1.3.7",
   "description": "SYNTAX — System-wide AI writing, prompt optimization, document studio, and multi-key chatbot desktop assistant.",
   "main": "src/main/main.js",
   "scripts": {
     "build:hook": "powershell -ExecutionPolicy Bypass -File scripts/build-hook.ps1",
+    "build:hook:mac": "bash scripts/build-hook-mac.sh",
     "build:installer": "electron-builder --win nsis",
+    "build:installer:mac": "electron-builder --mac",
     "start": "electron .",
     "dev": "electron . --dev",
     "test": "node tests/router.test.js"
@@ -21,26 +23,62 @@
       "node_modules/**/*",
       "package.json"
     ],
-    "extraResources": [
-      {
-        "from": "build",
-        "to": ".",
-        "filter": [
-          "syntax-hook.exe"
-        ]
-      },
-      {
-        "from": "src/native",
-        "to": "native",
-        "filter": [
-          "SyntaxHook.cs",
-          "run-hook.ps1"
-        ]
-      }
-    ],
     "win": {
       "target": "nsis",
-      "icon": "src/assets/icon.png"
+      "icon": "src/assets/icon.png",
+      "extraResources": [
+        {
+          "from": "build",
+          "to": ".",
+          "filter": [
+            "syntax-hook.exe"
+          ]
+        },
+        {
+          "from": "src/native",
+          "to": "native",
+          "filter": [
+            "SyntaxHook.cs",
+            "run-hook.ps1"
+          ]
+        }
+      ]
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "src/assets/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "SYNTAX-${version}-${arch}.${ext}",
+      "extendInfo": {
+        "NSAppleEventsUsageDescription": "SYNTAX uses Accessibility and Apple Events to detect selected text and replace selections across apps."
+      },
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "build",
+          "to": ".",
+          "filter": [
+            "syntax-hook-mac"
+          ]
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,

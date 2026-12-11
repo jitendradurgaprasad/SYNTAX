@@ -131,7 +131,8 @@ async function runTests() {
     const packedPaths = getHookPaths({
       isPackaged: true,
       resourcesPath: 'C:\\Program Files\\SYNTAX\\resources',
-      appMainDir: 'C:\\Program Files\\SYNTAX\\resources\\app.asar\\src\\main'
+      appMainDir: 'C:\\Program Files\\SYNTAX\\resources\\app.asar\\src\\main',
+      platform: 'win32'
     });
     assert.strictEqual(
       packedPaths.exePath,
@@ -140,6 +141,25 @@ async function runTests() {
     assert.strictEqual(
       packedPaths.fallbackScriptPath,
       path.join('C:\\Program Files\\SYNTAX\\resources', 'native', 'run-hook.ps1')
+    );
+
+    const macPaths = getHookPaths({
+      isPackaged: true,
+      resourcesPath: '/Applications/SYNTAX.app/Contents/Resources',
+      appMainDir: '/Applications/SYNTAX.app/Contents/Resources/app.asar/src/main',
+      platform: 'darwin'
+    });
+    assert.strictEqual(
+      macPaths.exePath,
+      path.join('/Applications/SYNTAX.app/Contents/Resources', 'syntax-hook-mac')
+    );
+    assert.strictEqual(
+      resolveHookLaunchTarget(macPaths, 4242, { existsSync: () => true }).mode,
+      'exe'
+    );
+    assert.strictEqual(
+      resolveHookLaunchTarget(macPaths, 4242, { existsSync: () => false }),
+      null
     );
 
     const exeTarget = resolveHookLaunchTarget(packedPaths, 4242, {

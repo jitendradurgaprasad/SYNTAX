@@ -19,6 +19,7 @@ const { AiRouter } = require('./aiRouter');
 const { RagEngine } = require('./ragEngine');
 
 const isHiddenStart = process.argv.includes('--hidden');
+const isMac = process.platform === 'darwin';
 
 let mainWindow = null;
 let popupWindow = null;
@@ -72,6 +73,13 @@ function broadcastState() {
 
 function applyStartupSetting(enabled) {
   try {
+    if (isMac) {
+      app.setLoginItemSettings({
+        openAtLogin: !!enabled,
+        openAsHidden: true
+      });
+      return;
+    }
     const args = app.isPackaged ? ['--hidden'] : [app.getAppPath(), '--hidden'];
     app.setLoginItemSettings({
       openAtLogin: !!enabled,
@@ -81,6 +89,54 @@ function applyStartupSetting(enabled) {
   } catch (err) {
     console.error('Failed to update login item settings:', err);
   }
+}
+
+function createMacAppMenu() {
+  if (!isMac) return;
+  const template = [
+    {
+      label: app.name,
+      submenu: [
+        { role: 'about' },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        {
+          label: 'Quit SYNTAX',
+          accelerator: 'Command+Q',
+          click: () => {
+            isQuitting = true;
+            app.quit();
+          }
+        }
+      ]
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' }
+      ]
+    },
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { role: 'close' }
+      ]
+    }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function createMainWindow() {
@@ -130,16 +186,24 @@ function createMainWindow() {
 
 function openMainWindow(view = 'chat') {
   const win = createMainWindow();
+  if (isMac && app.dock) {
+    app.dock.show();
+  }
   if (!win.isVisible()) {
     win.show();
   }
   if (win.isMinimized()) {
     win.restore();
   }
-  // Ensure Windows brings SYNTAX to the front even when triggered from another app
-  win.setAlwaysOnTop(true);
-  win.focus();
-  win.setAlwaysOnTop(false);
+  if (isMac) {
+    app.focus({ steal: true });
+    win.focus();
+  } else {
+    // Ensure Windows brings SYNTAX to the front even when triggered from another app
+    win.setAlwaysOnTop(true);
+    win.focus();
+    win.setAlwaysOnTop(false);
+  }
   win.webContents.send('syntax:navigate', view);
 }
 
@@ -166,7 +230,10 @@ function createPopupWindow() {
     }
   });
 
-  popupWindow.setAlwaysOnTop(true, 'screen-saver');
+  popupWindow.setAlwaysOnTop(true, isMac ? 'pop-up-menu' : 'screen-saver');
+  if (isMac && typeof popupWindow.setVisibleOnAllWorkspaces === 'function') {
+    popupWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  }
   popupWindow.loadFile(path.join(__dirname, '..', 'renderer', 'popup.html'));
 
   popupWindow.on('closed', () => {
@@ -223,7 +290,7 @@ function showSelectionPill(payload) {
     floatingTabs: store.getSettings().floatingTabs || []
   });
 
-  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setAlwaysOnTop(true, isMac ? 'pop-up-menu' : 'screen-saver');
   if (typeof win.moveTop === 'function') {
     win.moveTop();
   }
@@ -269,6 +336,8 @@ function syncHookSelectionState() {
 function handleHookMessage(msg) {
   if (msg.type === 'ready') {
     syncHookSelectionState();
+  } else if (msg.type === 'permission_needed') {
+    console.warn('SYNTAX hook requires Accessibility permission to monitor system-wide selections.');
   } else if (msg.type === 'hotkey') {
     triggerNewChatShortcut();
   } else if (msg.type === 'replace_hotkey') {
@@ -307,7 +376,7 @@ function updateTrayMenu() {
       click: () => openMainWindow('chat')
     },
     {
-      label: 'New AI Chat (Ctrl+Shift+Alt)',
+      label: isMac ? 'New AI Chat (⌃/⌘+⇧+⌥)' : 'New AI Chat (Ctrl+Shift+Alt)',
       enabled: hasKeys,
       click: () => triggerNewChatShortcut()
     },
@@ -330,7 +399,7 @@ function updateTrayMenu() {
       }
     },
     {
-      label: 'Launch on Windows Startup',
+      label: isMac ? 'Launch on Mac Login' : 'Launch on Windows Startup',
       type: 'checkbox',
       checked: !!settings.launchOnStartup,
       click: (item) => {
@@ -355,9 +424,12 @@ function updateTrayMenu() {
 function createTray() {
   try {
     const icon = nativeImage.createFromPath(getIconPath());
-    tray = new Tray(icon.resize({ width: 16, height: 16 }));
+    const traySize = isMac ? 18 : 16;
+    tray = new Tray(icon.resize({ width: traySize, height: traySize }));
     tray.setToolTip('SYNTAX — AI Writing & Multi-Key Assistant');
-    tray.on('click', () => openMainWindow('chat'));
+    if (!isMac) {
+      tray.on('click', () => openMainWindow('chat'));
+    }
     updateTrayMenu();
   } catch (err) {
     console.error('Tray creation failed:', err);
@@ -583,6 +655,7 @@ app.whenReady().then(() => {
   router = new AiRouter(store);
   ragEngine = new RagEngine(ragPath, store);
 
+  createMacAppMenu();
   applyStartupSetting(store.getSettings().launchOnStartup);
   registerIpc();
   createTray();
@@ -590,10 +663,16 @@ app.whenReady().then(() => {
   createPopupWindow();
   startNativeHook();
 
-  // Backup Electron shortcut in addition to pure Ctrl+Shift+Alt hook
+  // Backup Electron shortcut in addition to native hook
   globalShortcut.register('CommandOrControl+Shift+Alt+Space', () => {
     triggerNewChatShortcut();
   });
+});
+
+app.on('activate', () => {
+  if (app.isReady()) {
+    openMainWindow('chat');
+  }
 });
 
 app.on('before-quit', () => {

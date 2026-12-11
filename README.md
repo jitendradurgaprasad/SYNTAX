@@ -1,14 +1,15 @@
 # SYNTAX
 
-**SYNTAX** is a Windows desktop AI writing studio, coding assistant, local RAG knowledge agent, and system-wide text selection assistant powered by **Groq** and **Gemini**.
+**SYNTAX** is a desktop AI writing studio, coding assistant, local RAG knowledge agent, and system-wide text selection assistant for **Windows** and **macOS** powered by **Groq** and **Gemini**.
 
 ## Features
-- **System-Wide Floating Selection Assistant**: Highlight text or code in any Windows app (PowerPoint, Telegram, VS Code, Chrome, Word, Notepad) to summon the floating **SYNTAX** pill right above the first letter of the textbox:
+- **System-Wide Floating Selection Assistant**: Highlight text or code in any app (PowerPoint, Telegram, VS Code, Chrome, Word, Notes, Notepad) to summon the floating **SYNTAX** pill right above the selection:
   - **Syntax Correcting** (grammar & syntax correction — prioritizes Groq for instant replies)
   - **Prompt Correcting** (low-token AI prompt optimization)
   - **Coding Expert** (fixes bugs/mistakes and optimizes code — prioritizes Groq for instant replies)
+  - **Change Language** (code-only action: converts selected code into 20+ coding languages)
   - **Other** (custom instruction input)
-  - **Replace Selection (`Shift + Alt`)**, **Copy**, or **Open in Chat** directly from the popup.
+  - **Replace Selection (`Shift + Alt` / `Shift + ⌥`)**, **Copy**, or **Open in Chat** directly from the popup.
   - All floating action tabs can be customized, renamed, or edited in **Settings → Floating SYNTAX Icon Tabs**.
 - **Local RAG Knowledge Base Agent**:
   - Index local **PDFs** (including 15–20+ page documents), files, project folders, or quick notes in the **Knowledge Base (RAG)** tab.
@@ -21,18 +22,26 @@
   - Only **Groq** (`gsk_...`) or **Gemini** (`AIza...`) API keys can be used. SYNTAX prioritizes Groq for instant syntax & coding replies, rotates across enabled keys, and fails over automatically on rate limits.
 - **Document Studio & Built-In User Manual**:
   - Draft and rewrite documents in-app with live word/token counters, plus a **User Manual** tab in the navbar with direct links to obtain Groq and Gemini API keys.
-- **Startup & System Tray**: Launches on Windows startup and stays in the system tray.
+- **Startup & System Tray / Menu Bar**: Launches on startup and stays in the Windows system tray or macOS menu bar.
 
-## Option 1: Windows Desktop Installer (Next → Next → Finish)
-Download and run the standalone Windows installer directly from **GitHub Releases** (no Node.js required):
-- **[Download Latest SYNTAX Installer (GitHub Releases)](https://github.com/jitendradurgaprasad/SYNTAX/releases/latest)**
+## Option 1: Desktop Installers (Windows & macOS)
+Download and run the standalone installer for your platform directly from **GitHub Releases** (no Node.js required):
+- **[Download Latest SYNTAX Installers (GitHub Releases)](https://github.com/jitendradurgaprasad/SYNTAX/releases/latest)**
+  - **Windows:** `SYNTAX-Setup-<version>.exe` (Next → Install → Finish wizard)
+  - **macOS (Apple Silicon M1/M2/M3/M4):** `SYNTAX-<version>-arm64.dmg`
+  - **macOS (Intel):** `SYNTAX-<version>-x64.dmg`
 
-Or build it locally:
+### macOS First-Launch Notes
+1. Drag **SYNTAX.app** into **Applications**.
+2. Because the macOS build is ad-hoc signed (not notarized with an Apple Developer ID yet), on first launch **Control-click (Right-click) → Open** on `SYNTAX.app` in Applications (or run `xattr -cr /Applications/SYNTAX.app` in Terminal).
+3. Grant **Accessibility** access when prompted (**System Settings → Privacy & Security → Accessibility**) so SYNTAX can detect system-wide text selections and auto-replace text in other apps.
+
+Or build locally:
 ```powershell
 npm install
 npm run build:installer
 ```
-This creates `dist/SYNTAX-Setup-<version>.exe`, which you can double-click on any Windows PC to install SYNTAX with a standard **Next → Install → Finish** wizard.
+*(On macOS, run `npm run build:hook:mac` then `npm run build:installer:mac`.)*
 
 ## Option 2: Run from Command Line
 ```powershell

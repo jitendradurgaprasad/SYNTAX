@@ -11,8 +11,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("SYNTAX Selection Helper")]
 [assembly: AssemblyDescription("Windows selection and hotkey helper for SYNTAX")]
 [assembly: AssemblyProduct("SYNTAX")]
-[assembly: AssemblyVersion("1.3.6.0")]
-[assembly: AssemblyFileVersion("1.3.6.0")]
+[assembly: AssemblyVersion("1.3.7.0")]
+[assembly: AssemblyFileVersion("1.3.7.0")]
 
 namespace SyntaxHook
 {

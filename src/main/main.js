@@ -18,6 +18,7 @@ const { SyntaxStore } = require('./store');
 const { AiRouter } = require('./aiRouter');
 const { RagEngine } = require('./ragEngine');
 const { ChatMemoryEngine, partitionChatHistory } = require('./chatMemory');
+const { shouldRunSummaryBatch, summarizeArchivedBatch } = require('./summarizer');
 
 const isHiddenStart = process.argv.includes('--hidden');
 const isMac = process.platform === 'darwin';
@@ -34,6 +35,7 @@ let store;
 let router;
 let ragEngine;
 let chatMemory;
+const summarizingChats = new Set();
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -439,6 +441,42 @@ function createTray() {
   }
 }
 
+async function runBackgroundSummaryIfNeeded(chatId) {
+  if (!chatId || summarizingChats.has(chatId) || !store || !router || !store.hasActiveKeys()) {
+    return;
+  }
+  const chat = store.getChat(chatId);
+  if (!chat) return;
+
+  const { archived } = partitionChatHistory(chat.messages || []);
+  const summarizedCount = chat.summarizedCount || 0;
+  if (!shouldRunSummaryBatch({ archivedCount: archived.length, summarizedCount })) {
+    return;
+  }
+
+  const batchMessages = archived.slice(summarizedCount);
+  summarizingChats.add(chatId);
+  try {
+    const nextState = await summarizeArchivedBatch({
+      router,
+      previousSummary: chat.rollingSummary || '',
+      previousFacts: Array.isArray(chat.activeFacts) ? chat.activeFacts : [],
+      batchMessages,
+      startIndex: summarizedCount
+    });
+    store.updateChatMemoryState(chatId, {
+      rollingSummary: nextState.rollingSummary,
+      activeFacts: nextState.activeFacts,
+      summarizedCount: archived.length
+    });
+    broadcastState();
+  } catch (err) {
+    console.error('Background summary update failed:', err.message);
+  } finally {
+    summarizingChats.delete(chatId);
+  }
+}
+
 function registerIpc() {
   ipcMain.handle('syntax:getState', () => getPublicState());
 
@@ -494,6 +532,8 @@ function registerIpc() {
     }
 
     const shouldUseRag = (useRag !== undefined ? useRag : store.getSettings().ragEnabled) && ragEngine?.hasChunks();
+    const rollingSummary = existing?.rollingSummary || '';
+    const activeFacts = Array.isArray(existing?.activeFacts) ? existing.activeFacts : [];
     const result = shouldUseRag
       ? await router.ragAgentChat({
           history: recent,
@@ -501,14 +541,18 @@ function registerIpc() {
           message,
           ragEngine,
           chatMemory,
-          chatId: userChat.id
+          chatId: userChat.id,
+          rollingSummary,
+          activeFacts
         })
       : await router.chat({
           history: recent,
           fullHistory,
           message,
           chatMemory,
-          chatId: userChat.id
+          chatId: userChat.id,
+          rollingSummary,
+          activeFacts
         });
 
     const updatedChat = store.appendChatMessage(userChat.id, {
@@ -521,6 +565,10 @@ function registerIpc() {
       contextMeta: result.contextReport || null
     });
     broadcastState();
+
+    // Update rolling summary & active facts asynchronously in batches after returning reply
+    void runBackgroundSummaryIfNeeded(userChat.id);
+
     return { chat: updatedChat, usedKey: result.usedKey };
   });
 

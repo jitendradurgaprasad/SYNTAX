@@ -7,6 +7,7 @@ const { AiRouter } = require('../src/main/aiRouter');
 const { RagEngine, chunkText } = require('../src/main/ragEngine');
 const { ChatMemoryEngine, partitionChatHistory } = require('../src/main/chatMemory');
 const { packContext, STATIC_CHAT_SYSTEM_PROMPT, STATIC_RAG_SYSTEM_PROMPT } = require('../src/main/contextPacker');
+const { shouldRunSummaryBatch, parseSummaryResponse, summarizeArchivedBatch } = require('../src/main/summarizer');
 const { getHookPaths, resolveHookLaunchTarget, createHookController } = require('../src/main/hookRunner');
 const { isLikelyCode, CODING_LANGUAGES } = require('../src/main/codeUtils');
 
@@ -423,6 +424,64 @@ async function runTests() {
     assert.ok(budgeted.contextReport.droppedRecentCount >= 1);
     assert.ok(budgeted.messages[budgeted.messages.length - 1].content.includes('Final important question'));
     assert.ok(budgeted.contextReport.cachedPrefixRatio > 0);
+
+    // 12. Stage 3 Batched Summarization & State-Override Tracking
+    assert.strictEqual(shouldRunSummaryBatch({ archivedCount: 5, summarizedCount: 0, batchSize: 6 }), false);
+    assert.strictEqual(shouldRunSummaryBatch({ archivedCount: 6, summarizedCount: 0, batchSize: 6 }), true);
+    assert.strictEqual(shouldRunSummaryBatch({ archivedCount: 11, summarizedCount: 6, batchSize: 6 }), false);
+    assert.strictEqual(shouldRunSummaryBatch({ archivedCount: 12, summarizedCount: 6, batchSize: 6 }), true);
+
+    const parsedFenced = parseSummaryResponse(
+      '```json\n{"rollingSummary":"Switched DB to SQLite.","activeFacts":["DB: SQLite","Port: 3000"]}\n```'
+    );
+    assert.strictEqual(parsedFenced.rollingSummary, 'Switched DB to SQLite.');
+    assert.deepStrictEqual(parsedFenced.activeFacts, ['DB: SQLite', 'Port: 3000']);
+
+    const parsedFallback = parseSummaryResponse('Plain fallback summary', '', ['Existing Fact']);
+    assert.strictEqual(parsedFallback.rollingSummary, 'Plain fallback summary');
+    assert.deepStrictEqual(parsedFallback.activeFacts, ['Existing Fact']);
+
+    let capturedSumPrompt = '';
+    const sumRouter = new AiRouter(store, async (url, init) => {
+      capturedSumPrompt = JSON.parse(init.body).messages.map((m) => m.content).join('\n');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{
+            message: {
+              content: JSON.stringify({
+                rollingSummary: 'User switched backend database from PostgreSQL to SQLite.',
+                activeFacts: ['DB: SQLite', 'Framework: Express']
+              })
+            }
+          }]
+        })
+      };
+    });
+
+    const sumChat = store.createChat('Summary Test');
+    const sumRes = await summarizeArchivedBatch({
+      router: sumRouter,
+      previousSummary: 'User set up Express with PostgreSQL.',
+      previousFacts: ['DB: PostgreSQL', 'Framework: Express'],
+      batchMessages: [
+        { role: 'user', content: 'Actually switch the database to SQLite instead of PostgreSQL.' },
+        { role: 'assistant', content: 'Updated plan to use SQLite.' }
+      ],
+      startIndex: 4
+    });
+    assert.ok(capturedSumPrompt.includes('DB: PostgreSQL'));
+    assert.ok(capturedSumPrompt.includes('Turn 5'));
+    assert.deepStrictEqual(sumRes.activeFacts, ['DB: SQLite', 'Framework: Express']);
+
+    const updatedSumChat = store.updateChatMemoryState(sumChat.id, {
+      rollingSummary: sumRes.rollingSummary,
+      activeFacts: sumRes.activeFacts,
+      summarizedCount: 6
+    });
+    assert.strictEqual(updatedSumChat.summarizedCount, 6);
+    assert.strictEqual(store.getChat(sumChat.id).rollingSummary, sumRes.rollingSummary);
 
     console.log('All SYNTAX store, RAG, & multi-key router tests passed!');
   } finally {

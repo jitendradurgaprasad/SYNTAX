@@ -173,9 +173,28 @@ class SyntaxStore {
       title,
       createdAt: now,
       updatedAt: now,
+      rollingSummary: '',
+      activeFacts: [],
+      summarizedCount: 0,
       messages: []
     };
     this.data.chats.unshift(chat);
+    this._save();
+    return chat;
+  }
+
+  updateChatMemoryState(chatId, { rollingSummary, activeFacts, summarizedCount }) {
+    const chat = this.data.chats.find((c) => c.id === chatId);
+    if (!chat) return null;
+    if (typeof rollingSummary === 'string') {
+      chat.rollingSummary = rollingSummary;
+    }
+    if (Array.isArray(activeFacts)) {
+      chat.activeFacts = activeFacts;
+    }
+    if (typeof summarizedCount === 'number') {
+      chat.summarizedCount = summarizedCount;
+    }
     this._save();
     return chat;
   }

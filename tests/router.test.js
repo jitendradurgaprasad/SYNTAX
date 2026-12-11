@@ -6,6 +6,7 @@ const { SyntaxStore, detectProviderFromKey } = require('../src/main/store');
 const { AiRouter } = require('../src/main/aiRouter');
 const { RagEngine, chunkText } = require('../src/main/ragEngine');
 const { ChatMemoryEngine, partitionChatHistory } = require('../src/main/chatMemory');
+const { packContext, STATIC_CHAT_SYSTEM_PROMPT, STATIC_RAG_SYSTEM_PROMPT } = require('../src/main/contextPacker');
 const { getHookPaths, resolveHookLaunchTarget, createHookController } = require('../src/main/hookRunner');
 const { isLikelyCode, CODING_LANGUAGES } = require('../src/main/codeUtils');
 
@@ -344,13 +345,17 @@ async function runTests() {
 
       const memReply = await memRouter.chat({
         history: nextPart.recent,
+        fullHistory: nextMsgs,
         message: 'Which PostgreSQL port are we using?',
         chatMemory: chatMem,
         chatId: 'chat-long'
       });
       assert.ok(memReply.sources.some((s) => s.kind === 'memory' && s.docName.includes('Turn 1')));
       const sysMsg = chatPayload.messages.find((m) => m.role === 'system')?.content || '';
-      assert.ok(sysMsg.includes('port 5432'));
+      const lastUserMsg = chatPayload.messages[chatPayload.messages.length - 1]?.content || '';
+      assert.strictEqual(sysMsg, STATIC_CHAT_SYSTEM_PROMPT);
+      assert.ok(lastUserMsg.includes('port 5432'));
+      assert.ok(memReply.contextReport && memReply.contextReport.tokensSaved > 0);
 
       // Deleting chat removes its archived turns
       chatMem.deleteChat('chat-long');
@@ -358,6 +363,66 @@ async function runTests() {
     } finally {
       if (fs.existsSync(memFile)) fs.unlinkSync(memFile);
     }
+
+    // 11. Stage 2 Prompt-Cache-Friendly Token-Budget Packer
+    const turnA = packContext({
+      mode: 'rag',
+      userMessage: 'Explain auth middleware',
+      rollingSummary: 'Project uses Express and PostgreSQL 16.',
+      activeFacts: ['DB: PostgreSQL 16', 'Auth: JWT'],
+      recentHistory: [
+        { role: 'user', content: 'Hi' },
+        { role: 'assistant', content: 'Hello!' }
+      ],
+      ragHits: [{ docName: 'auth.js', chunkIndex: 0, text: 'function verifyJwt() {}' }],
+      memoryHits: [{ turnIndex: 1, role: 'user', text: 'Use HS256 tokens.' }]
+    });
+    const turnB = packContext({
+      mode: 'rag',
+      userMessage: 'Explain rate limiter',
+      rollingSummary: 'Project uses Express and PostgreSQL 16.',
+      activeFacts: ['DB: PostgreSQL 16', 'Auth: JWT'],
+      recentHistory: [
+        { role: 'user', content: 'Hi' },
+        { role: 'assistant', content: 'Hello!' }
+      ],
+      ragHits: [{ docName: 'limiter.js', chunkIndex: 2, text: 'const maxReq = 100;' }],
+      memoryHits: [{ turnIndex: 4, role: 'user', text: 'Limit to 100 req/min.' }]
+    });
+    // Static system prompt & semi-static summary stay byte-for-byte identical across dynamic RAG changes
+    assert.strictEqual(turnA.systemPrompt, STATIC_RAG_SYSTEM_PROMPT);
+    assert.strictEqual(turnA.systemPrompt, turnB.systemPrompt);
+    assert.strictEqual(turnA.messages[0].content, turnB.messages[0].content);
+    assert.ok(turnA.messages[0].content.includes('[SESSION MEMORY STATE]'));
+    assert.ok(turnA.messages[turnA.messages.length - 1].content.includes('RETRIEVED LOCAL CONTEXT:'));
+    assert.ok(turnA.messages[turnA.messages.length - 1].content.includes('USER QUERY:\nExplain auth middleware'));
+
+    // Hard token budget trims oversized RAG & old recent history without dropping user query
+    const bigText = 'word '.repeat(600);
+    const budgeted = packContext({
+      mode: 'rag',
+      userMessage: 'Final important question',
+      recentHistory: [
+        { role: 'user', content: bigText },
+        { role: 'assistant', content: bigText },
+        { role: 'user', content: 'Keep this latest turn' }
+      ],
+      ragHits: [
+        { docName: 'a.md', chunkIndex: 0, text: bigText },
+        { docName: 'b.md', chunkIndex: 1, text: bigText }
+      ],
+      budget: {
+        maxTotalTokens: 1200,
+        maxRagTokens: 400,
+        maxMemoryTokens: 200,
+        maxRecentTokens: 300
+      }
+    });
+    assert.ok(budgeted.contextReport.totalTokens <= 1200);
+    assert.ok(budgeted.contextReport.droppedRagCount >= 1);
+    assert.ok(budgeted.contextReport.droppedRecentCount >= 1);
+    assert.ok(budgeted.messages[budgeted.messages.length - 1].content.includes('Final important question'));
+    assert.ok(budgeted.contextReport.cachedPrefixRatio > 0);
 
     console.log('All SYNTAX store, RAG, & multi-key router tests passed!');
   } finally {

@@ -1,3 +1,5 @@
+const { packContext } = require('./contextPacker');
+
 const TRANSFORM_PROMPTS = {
   syntax_fix:
     'You are SYNTAX, an expert grammar and syntax editor. Fix all grammatical, spelling, punctuation, and syntax mistakes in the user text while preserving its original meaning and intent. Return ONLY the corrected text with no preamble or quotes.',
@@ -125,23 +127,26 @@ class AiRouter {
     return res;
   }
 
-  _formatMemorySection(memoryHits) {
-    if (!Array.isArray(memoryHits) || memoryHits.length === 0) {
-      return { block: '', sources: [] };
-    }
-    const block = memoryHits
-      .map((m, i) => `[Memory ${i + 1}: Turn ${m.turnIndex + 1} (${m.role})]\n${m.text}`)
-      .join('\n\n---\n\n');
-    const sources = memoryHits.map((m) => ({
+  _formatMemorySources(memoryHits) {
+    if (!Array.isArray(memoryHits) || memoryHits.length === 0) return [];
+    return memoryHits.map((m) => ({
       kind: 'memory',
       docName: `Turn ${m.turnIndex + 1} (Memory)`,
       score: Math.round(Math.min(1, m.score) * 100),
       preview: m.text.slice(0, 120)
     }));
-    return { block, sources };
   }
 
-  async chat({ history, message, chatMemory = null, chatId = null }) {
+  async chat({
+    history,
+    fullHistory = null,
+    message,
+    chatMemory = null,
+    chatId = null,
+    rollingSummary = '',
+    activeFacts = [],
+    budget = {}
+  }) {
     let memoryHits = [];
     if (chatMemory && chatId && chatMemory.hasTurns(chatId)) {
       try {
@@ -151,24 +156,51 @@ class AiRouter {
       }
     }
 
-    const mem = this._formatMemorySection(memoryHits);
-    let systemPrompt =
-      'You are SYNTAX AI, a fast, helpful, and concise desktop assistant. Help the user write, edit, code, brainstorm, and optimize prompts clearly.';
-    if (mem.block) {
-      systemPrompt += `\n\nRECALLED EARLIER CHAT MEMORY:\n${mem.block}`;
-    }
+    const packed = packContext({
+      mode: 'chat',
+      userMessage: message,
+      recentHistory: history,
+      fullHistory,
+      memoryHits,
+      rollingSummary,
+      activeFacts,
+      budget
+    });
 
-    const messages = [
-      ...(history || []).map((m) => ({ role: m.role, content: m.content })),
-      { role: 'user', content: message }
-    ];
-    const res = await this.complete({ systemPrompt, messages, temperature: 0.6 });
-    return { ...res, sources: mem.sources };
+    const res = await this.complete({
+      systemPrompt: packed.systemPrompt,
+      messages: packed.messages,
+      temperature: 0.6
+    });
+    return {
+      ...res,
+      sources: this._formatMemorySources(packed.includedMemoryHits),
+      contextReport: packed.contextReport
+    };
   }
 
-  async ragAgentChat({ history, message, ragEngine, chatMemory = null, chatId = null }) {
+  async ragAgentChat({
+    history,
+    fullHistory = null,
+    message,
+    ragEngine,
+    chatMemory = null,
+    chatId = null,
+    rollingSummary = '',
+    activeFacts = [],
+    budget = {}
+  }) {
     if (!ragEngine || !ragEngine.hasChunks()) {
-      return this.chat({ history, message, chatMemory, chatId });
+      return this.chat({
+        history,
+        fullHistory,
+        message,
+        chatMemory,
+        chatId,
+        rollingSummary,
+        activeFacts,
+        budget
+      });
     }
 
     // Step 1: Agentic query expansion (fast via Groq)
@@ -200,36 +232,39 @@ class AiRouter {
     }
 
     if ((!hits || hits.length === 0) && memoryHits.length === 0) {
-      return this.chat({ history, message, chatMemory: null, chatId: null });
+      return this.chat({
+        history,
+        fullHistory,
+        message,
+        chatMemory: null,
+        chatId: null,
+        rollingSummary,
+        activeFacts,
+        budget
+      });
     }
 
-    // Step 3: Grounded synthesis with source citations
-    const contextSections = [];
-    if (hits && hits.length > 0) {
-      const docBlock = hits
-        .map((h, i) => `[Source ${i + 1}: ${h.docName} (chunk ${h.chunkIndex + 1})]\n${h.text}`)
-        .join('\n\n---\n\n');
-      contextSections.push(`RETRIEVED LOCAL CONTEXT:\n${docBlock}`);
-    }
+    // Step 3: Pack context in static -> semi-static -> dynamic order for prompt caching
+    const packed = packContext({
+      mode: 'rag',
+      userMessage: message,
+      recentHistory: history,
+      fullHistory,
+      ragHits: hits || [],
+      memoryHits,
+      rollingSummary,
+      activeFacts,
+      budget
+    });
 
-    const mem = this._formatMemorySection(memoryHits);
-    if (mem.block) {
-      contextSections.push(`RECALLED EARLIER CHAT MEMORY:\n${mem.block}`);
-    }
-
-    const systemPrompt =
-      'You are SYNTAX RAG Agent, an intelligent local knowledge assistant. Use the retrieved local document context and recalled chat memory below to answer the user accurately. Cite source file names (e.g., [Source: filename]) when referencing retrieved facts. If the context does not contain the answer, say so clearly and still try to help.\n\n' +
-      contextSections.join('\n\n');
-
-    const messages = [
-      ...(history || []).map((m) => ({ role: m.role, content: m.content })),
-      { role: 'user', content: message }
-    ];
-
-    const res = await this.complete({ systemPrompt, messages, temperature: 0.35 });
+    const res = await this.complete({
+      systemPrompt: packed.systemPrompt,
+      messages: packed.messages,
+      temperature: 0.35
+    });
     const seen = new Set();
     const sources = [];
-    for (const h of hits || []) {
+    for (const h of packed.includedRagHits) {
       if (!seen.has(h.docName)) {
         seen.add(h.docName);
         sources.push({
@@ -240,8 +275,8 @@ class AiRouter {
         });
       }
     }
-    sources.push(...mem.sources);
-    return { ...res, sources };
+    sources.push(...this._formatMemorySources(packed.includedMemoryHits));
+    return { ...res, sources, contextReport: packed.contextReport };
   }
 
   async _callProvider(keyEntry, { messages, systemPrompt, temperature }) {

@@ -484,7 +484,8 @@ function registerIpc() {
       throw new Error('NO_API_KEYS: Please add at least one API key first.');
     }
     const existing = store.getChat(chatId);
-    const { archived, recent } = partitionChatHistory(existing ? existing.messages : []);
+    const fullHistory = existing ? existing.messages : [];
+    const { archived, recent } = partitionChatHistory(fullHistory);
     const userChat = store.appendChatMessage(chatId, { role: 'user', content: message });
     broadcastState();
 
@@ -496,6 +497,7 @@ function registerIpc() {
     const result = shouldUseRag
       ? await router.ragAgentChat({
           history: recent,
+          fullHistory,
           message,
           ragEngine,
           chatMemory,
@@ -503,6 +505,7 @@ function registerIpc() {
         })
       : await router.chat({
           history: recent,
+          fullHistory,
           message,
           chatMemory,
           chatId: userChat.id
@@ -514,7 +517,8 @@ function registerIpc() {
       keyLabel: result.usedKey.label,
       provider: result.usedKey.provider,
       model: result.usedKey.model,
-      sources: result.sources || []
+      sources: result.sources || [],
+      contextMeta: result.contextReport || null
     });
     broadcastState();
     return { chat: updatedChat, usedKey: result.usedKey };

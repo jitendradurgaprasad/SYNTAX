@@ -5,6 +5,7 @@ const path = require('path');
 const { SyntaxStore, detectProviderFromKey } = require('../src/main/store');
 const { AiRouter } = require('../src/main/aiRouter');
 const { RagEngine, chunkText } = require('../src/main/ragEngine');
+const { ChatMemoryEngine, partitionChatHistory } = require('../src/main/chatMemory');
 const { getHookPaths, resolveHookLaunchTarget, createHookController } = require('../src/main/hookRunner');
 const { isLikelyCode, CODING_LANGUAGES } = require('../src/main/codeUtils');
 
@@ -261,6 +262,102 @@ async function runTests() {
       () => fenceRouter.transformText({ text: 'x = 1', mode: 'convert_language', targetLanguage: '' }),
       /Target programming language is required/
     );
+
+    // 10. Stage 1 Hybrid Chat Memory (sliding window + incremental turn indexing)
+    const memFile = path.join(os.tmpdir(), `syntax-chat-mem-test-${Date.now()}.json`);
+    try {
+      const longMsgs = [];
+      longMsgs.push({
+        id: 'm-0',
+        role: 'user',
+        content: 'My production database is PostgreSQL 16 running on port 5432.',
+        timestamp: 1000
+      });
+      longMsgs.push({
+        id: 'm-1',
+        role: 'assistant',
+        content: 'Got it, I will remember PostgreSQL 16 on port 5432.',
+        timestamp: 2000
+      });
+      for (let i = 2; i < 14; i++) {
+        longMsgs.push({
+          id: `m-${i}`,
+          role: i % 2 === 0 ? 'user' : 'assistant',
+          content: `Unrelated CSS styling message number ${i} about padding and border radius.`,
+          timestamp: (i + 1) * 1000
+        });
+      }
+
+      const { archived, recent } = partitionChatHistory(longMsgs, 10);
+      assert.strictEqual(archived.length, 4);
+      assert.strictEqual(recent.length, 10);
+      assert.ok(!recent.some((m) => m.id === 'm-0'));
+
+      let embedCalls = 0;
+      const memFetch = async (url) => {
+        if (url.includes('embedContent')) {
+          embedCalls += 1;
+          return { ok: false, status: 404, json: async () => ({}) };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ choices: [{ message: { content: 'Port 5432.' } }] })
+        };
+      };
+
+      const chatMem = new ChatMemoryEngine(memFile, store, memFetch);
+      const addedFirst = await chatMem.syncChatTurns('chat-long', archived);
+      assert.strictEqual(addedFirst, 4);
+      const callsAfterFirst = embedCalls;
+
+      // Adding one more message only indexes the newly rolled-out turn (incremental)
+      const nextMsgs = [
+        ...longMsgs,
+        { id: 'm-14', role: 'user', content: 'Another CSS question.', timestamp: 15000 }
+      ];
+      const nextPart = partitionChatHistory(nextMsgs, 10);
+      const addedSecond = await chatMem.syncChatTurns('chat-long', nextPart.archived);
+      assert.strictEqual(addedSecond, 1);
+      assert.ok(embedCalls > callsAfterFirst);
+      assert.strictEqual(chatMem.getStats().turnCount, 5);
+
+      // Re-syncing identical archived turns does zero extra work
+      const addedDup = await chatMem.syncChatTurns('chat-long', nextPart.archived);
+      assert.strictEqual(addedDup, 0);
+
+      // Router chat recalls archived turn m-0 even though recent window dropped it
+      let chatPayload = null;
+      const memRouter = new AiRouter(store, async (url, init) => {
+        if (url.includes('embedContent')) {
+          return { ok: false, status: 404, json: async () => ({}) };
+        }
+        chatPayload = JSON.parse(init.body);
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{ message: { content: 'PostgreSQL 16 on port 5432.' } }]
+          })
+        };
+      });
+
+      const memReply = await memRouter.chat({
+        history: nextPart.recent,
+        message: 'Which PostgreSQL port are we using?',
+        chatMemory: chatMem,
+        chatId: 'chat-long'
+      });
+      assert.ok(memReply.sources.some((s) => s.kind === 'memory' && s.docName.includes('Turn 1')));
+      const sysMsg = chatPayload.messages.find((m) => m.role === 'system')?.content || '';
+      assert.ok(sysMsg.includes('port 5432'));
+
+      // Deleting chat removes its archived turns
+      chatMem.deleteChat('chat-long');
+      assert.strictEqual(chatMem.hasTurns('chat-long'), false);
+    } finally {
+      if (fs.existsSync(memFile)) fs.unlinkSync(memFile);
+    }
 
     console.log('All SYNTAX store, RAG, & multi-key router tests passed!');
   } finally {

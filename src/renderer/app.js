@@ -344,7 +344,7 @@ function renderActiveChatMessages() {
         const chip = document.createElement('span');
         chip.className = 'rag-chip';
         chip.title = s.preview || '';
-        chip.textContent = `📄 ${s.docName} (${s.score}%)`;
+        chip.textContent = `${s.kind === 'memory' ? '💬' : '📄'} ${s.docName} (${s.score}%)`;
         srcWrap.appendChild(chip);
       }
       el.appendChild(srcWrap);

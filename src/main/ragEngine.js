@@ -93,6 +93,51 @@ function chunkText(text, maxChars = 850, overlap = 140) {
   return chunks;
 }
 
+function computeIdfMap(items) {
+  const N = items.length || 1;
+  const df = {};
+  for (const ch of items) {
+    for (const term of Object.keys(ch.tf || {})) {
+      df[term] = (df[term] || 0) + 1;
+    }
+  }
+  const idf = {};
+  for (const [term, count] of Object.entries(df)) {
+    idf[term] = Math.log((N + 1) / (count + 1)) + 1;
+  }
+  return idf;
+}
+
+async function tryGeminiEmbed(store, fetchImpl, text) {
+  const geminiKey = (store?.getRawApiKeys() || []).find(
+    (k) => k.enabled !== false && k.provider === 'gemini' && k.key
+  );
+  if (!geminiKey) return null;
+
+  const models = ['gemini-embedding-001', 'text-embedding-004'];
+  for (const model of models) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${encodeURIComponent(geminiKey.key)}`;
+      const res = await fetchImpl(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: `models/${model}`,
+          content: { parts: [{ text: String(text).slice(0, 4000) }] }
+        })
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (Array.isArray(data?.embedding?.values) && data.embedding.values.length > 0) {
+        return data.embedding.values;
+      }
+    } catch {
+      // Fall back cleanly to local TF-IDF
+    }
+  }
+  return null;
+}
+
 class RagEngine {
   constructor(indexFilePath, store, fetchImpl = globalThis.fetch) {
     this.indexFilePath = indexFilePath;
@@ -141,33 +186,7 @@ class RagEngine {
   }
 
   async _tryGeminiEmbed(text) {
-    const geminiKey = (this.store?.getRawApiKeys() || []).find(
-      (k) => k.enabled !== false && k.provider === 'gemini' && k.key
-    );
-    if (!geminiKey) return null;
-
-    const models = ['gemini-embedding-001', 'text-embedding-004'];
-    for (const model of models) {
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${encodeURIComponent(geminiKey.key)}`;
-        const res = await this.fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: `models/${model}`,
-            content: { parts: [{ text: String(text).slice(0, 4000) }] }
-          })
-        });
-        if (!res.ok) continue;
-        const data = await res.json();
-        if (Array.isArray(data?.embedding?.values) && data.embedding.values.length > 0) {
-          return data.embedding.values;
-        }
-      } catch {
-        // Fall back cleanly to local TF-IDF
-      }
-    }
-    return null;
+    return tryGeminiEmbed(this.store, this.fetch, text);
   }
 
   async addTextDocument({ name, sourcePath = '', content }) {
@@ -286,18 +305,7 @@ class RagEngine {
   }
 
   _computeIdfMap() {
-    const N = this.index.chunks.length || 1;
-    const df = {};
-    for (const ch of this.index.chunks) {
-      for (const term of Object.keys(ch.tf || {})) {
-        df[term] = (df[term] || 0) + 1;
-      }
-    }
-    const idf = {};
-    for (const [term, count] of Object.entries(df)) {
-      idf[term] = Math.log((N + 1) / (count + 1)) + 1;
-    }
-    return idf;
+    return computeIdfMap(this.index.chunks);
   }
 
   async search(queries, topK = 5) {
@@ -335,5 +343,10 @@ class RagEngine {
 module.exports = {
   RagEngine,
   chunkText,
-  tokenize
+  tokenize,
+  buildTermFreq,
+  cosineDense,
+  cosineSparse,
+  computeIdfMap,
+  tryGeminiEmbed
 };

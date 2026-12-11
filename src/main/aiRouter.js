@@ -125,20 +125,50 @@ class AiRouter {
     return res;
   }
 
-  async chat({ history, message }) {
-    const systemPrompt =
+  _formatMemorySection(memoryHits) {
+    if (!Array.isArray(memoryHits) || memoryHits.length === 0) {
+      return { block: '', sources: [] };
+    }
+    const block = memoryHits
+      .map((m, i) => `[Memory ${i + 1}: Turn ${m.turnIndex + 1} (${m.role})]\n${m.text}`)
+      .join('\n\n---\n\n');
+    const sources = memoryHits.map((m) => ({
+      kind: 'memory',
+      docName: `Turn ${m.turnIndex + 1} (Memory)`,
+      score: Math.round(Math.min(1, m.score) * 100),
+      preview: m.text.slice(0, 120)
+    }));
+    return { block, sources };
+  }
+
+  async chat({ history, message, chatMemory = null, chatId = null }) {
+    let memoryHits = [];
+    if (chatMemory && chatId && chatMemory.hasTurns(chatId)) {
+      try {
+        memoryHits = await chatMemory.search(chatId, message, 4);
+      } catch {
+        memoryHits = [];
+      }
+    }
+
+    const mem = this._formatMemorySection(memoryHits);
+    let systemPrompt =
       'You are SYNTAX AI, a fast, helpful, and concise desktop assistant. Help the user write, edit, code, brainstorm, and optimize prompts clearly.';
+    if (mem.block) {
+      systemPrompt += `\n\nRECALLED EARLIER CHAT MEMORY:\n${mem.block}`;
+    }
+
     const messages = [
       ...(history || []).map((m) => ({ role: m.role, content: m.content })),
       { role: 'user', content: message }
     ];
-    return this.complete({ systemPrompt, messages, temperature: 0.6 });
+    const res = await this.complete({ systemPrompt, messages, temperature: 0.6 });
+    return { ...res, sources: mem.sources };
   }
 
-  async ragAgentChat({ history, message, ragEngine }) {
+  async ragAgentChat({ history, message, ragEngine, chatMemory = null, chatId = null }) {
     if (!ragEngine || !ragEngine.hasChunks()) {
-      const res = await this.chat({ history, message });
-      return { ...res, sources: [] };
+      return this.chat({ history, message, chatMemory, chatId });
     }
 
     // Step 1: Agentic query expansion (fast via Groq)
@@ -158,21 +188,38 @@ class AiRouter {
       // Proceed with original message query if planning step fails
     }
 
-    // Step 2: Retrieve top matching chunks from local vector/TF-IDF index
+    // Step 2: Retrieve top matching chunks from local knowledge base + archived chat memory
     const hits = await ragEngine.search(searchQueries, 5);
-    if (!hits || hits.length === 0) {
-      const res = await this.chat({ history, message });
-      return { ...res, sources: [] };
+    let memoryHits = [];
+    if (chatMemory && chatId && chatMemory.hasTurns(chatId)) {
+      try {
+        memoryHits = await chatMemory.search(chatId, searchQueries, 3);
+      } catch {
+        memoryHits = [];
+      }
+    }
+
+    if ((!hits || hits.length === 0) && memoryHits.length === 0) {
+      return this.chat({ history, message, chatMemory: null, chatId: null });
     }
 
     // Step 3: Grounded synthesis with source citations
-    const contextBlock = hits
-      .map((h, i) => `[Source ${i + 1}: ${h.docName} (chunk ${h.chunkIndex + 1})]\n${h.text}`)
-      .join('\n\n---\n\n');
+    const contextSections = [];
+    if (hits && hits.length > 0) {
+      const docBlock = hits
+        .map((h, i) => `[Source ${i + 1}: ${h.docName} (chunk ${h.chunkIndex + 1})]\n${h.text}`)
+        .join('\n\n---\n\n');
+      contextSections.push(`RETRIEVED LOCAL CONTEXT:\n${docBlock}`);
+    }
+
+    const mem = this._formatMemorySection(memoryHits);
+    if (mem.block) {
+      contextSections.push(`RECALLED EARLIER CHAT MEMORY:\n${mem.block}`);
+    }
 
     const systemPrompt =
-      'You are SYNTAX RAG Agent, an intelligent local knowledge assistant. Use the retrieved local document context below to answer the user accurately. Cite source file names (e.g., [Source: filename]) when referencing retrieved facts. If the context does not contain the answer, say so clearly and still try to help.\n\n' +
-      `RETRIEVED LOCAL CONTEXT:\n${contextBlock}`;
+      'You are SYNTAX RAG Agent, an intelligent local knowledge assistant. Use the retrieved local document context and recalled chat memory below to answer the user accurately. Cite source file names (e.g., [Source: filename]) when referencing retrieved facts. If the context does not contain the answer, say so clearly and still try to help.\n\n' +
+      contextSections.join('\n\n');
 
     const messages = [
       ...(history || []).map((m) => ({ role: m.role, content: m.content })),
@@ -182,16 +229,18 @@ class AiRouter {
     const res = await this.complete({ systemPrompt, messages, temperature: 0.35 });
     const seen = new Set();
     const sources = [];
-    for (const h of hits) {
+    for (const h of hits || []) {
       if (!seen.has(h.docName)) {
         seen.add(h.docName);
         sources.push({
+          kind: 'doc',
           docName: h.docName,
           score: Math.round(Math.min(1, h.score) * 100),
           preview: h.text.slice(0, 120)
         });
       }
     }
+    sources.push(...mem.sources);
     return { ...res, sources };
   }
 

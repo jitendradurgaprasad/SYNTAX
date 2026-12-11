@@ -17,6 +17,7 @@ const { isLikelyCode, CODING_LANGUAGES } = require('./codeUtils');
 const { SyntaxStore } = require('./store');
 const { AiRouter } = require('./aiRouter');
 const { RagEngine } = require('./ragEngine');
+const { ChatMemoryEngine, partitionChatHistory } = require('./chatMemory');
 
 const isHiddenStart = process.argv.includes('--hidden');
 const isMac = process.platform === 'darwin';
@@ -32,6 +33,7 @@ let lastSelectionAnchor = { x: 0, y: 0 };
 let store;
 let router;
 let ragEngine;
+let chatMemory;
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -55,7 +57,8 @@ function getPublicState() {
     chats: store.getChats(),
     documents: store.getDocuments(),
     settings: store.getSettings(),
-    ragStats: ragEngine ? ragEngine.getStats() : { docCount: 0, chunkCount: 0, docs: [] }
+    ragStats: ragEngine ? ragEngine.getStats() : { docCount: 0, chunkCount: 0, docs: [] },
+    memoryStats: chatMemory ? chatMemory.getStats() : { chatCount: 0, turnCount: 0 }
   };
 }
 
@@ -481,14 +484,29 @@ function registerIpc() {
       throw new Error('NO_API_KEYS: Please add at least one API key first.');
     }
     const existing = store.getChat(chatId);
-    const history = existing ? existing.messages.slice(-20) : [];
+    const { archived, recent } = partitionChatHistory(existing ? existing.messages : []);
     const userChat = store.appendChatMessage(chatId, { role: 'user', content: message });
     broadcastState();
 
+    if (archived.length > 0 && chatMemory) {
+      await chatMemory.syncChatTurns(userChat.id, archived);
+    }
+
     const shouldUseRag = (useRag !== undefined ? useRag : store.getSettings().ragEnabled) && ragEngine?.hasChunks();
     const result = shouldUseRag
-      ? await router.ragAgentChat({ history, message, ragEngine })
-      : await router.chat({ history, message });
+      ? await router.ragAgentChat({
+          history: recent,
+          message,
+          ragEngine,
+          chatMemory,
+          chatId: userChat.id
+        })
+      : await router.chat({
+          history: recent,
+          message,
+          chatMemory,
+          chatId: userChat.id
+        });
 
     const updatedChat = store.appendChatMessage(userChat.id, {
       role: 'assistant',
@@ -504,6 +522,9 @@ function registerIpc() {
 
   ipcMain.handle('syntax:deleteChat', (_, id) => {
     store.deleteChat(id);
+    if (chatMemory) {
+      chatMemory.deleteChat(id);
+    }
     broadcastState();
     return true;
   });
@@ -651,9 +672,11 @@ function registerIpc() {
 app.whenReady().then(() => {
   const dataPath = path.join(app.getPath('userData'), 'syntax-data.json');
   const ragPath = path.join(app.getPath('userData'), 'syntax-rag-index.json');
+  const memoryPath = path.join(app.getPath('userData'), 'syntax-chat-memory.json');
   store = new SyntaxStore(dataPath);
   router = new AiRouter(store);
   ragEngine = new RagEngine(ragPath, store);
+  chatMemory = new ChatMemoryEngine(memoryPath, store);
 
   createMacAppMenu();
   applyStartupSetting(store.getSettings().launchOnStartup);

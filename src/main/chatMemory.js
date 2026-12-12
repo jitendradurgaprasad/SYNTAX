@@ -2,10 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const {
-  buildTermFreq,
-  cosineDense,
-  cosineSparse,
-  computeIdfMap,
+  buildLexicalStats,
+  rankHybridItems,
   tryGeminiEmbed
 } = require('./ragEngine');
 
@@ -102,6 +100,7 @@ class ChatMemoryEngine {
       if (indexedKeys.has(key)) continue;
 
       const embedding = await tryGeminiEmbed(this.store, this.fetch, text);
+      const lexical = buildLexicalStats(text);
       this.data.turns.push({
         id: crypto.randomUUID(),
         chatId,
@@ -110,7 +109,9 @@ class ChatMemoryEngine {
         role: msg.role || 'user',
         text,
         timestamp: msg.timestamp || Date.now(),
-        tf: buildTermFreq(text),
+        tf: lexical.tf,
+        tfCounts: lexical.tfCounts,
+        tokenCount: lexical.tokenCount,
         embedding
       });
       indexedKeys.add(key);
@@ -139,33 +140,27 @@ class ChatMemoryEngine {
     const combinedQuery = queryList.filter(Boolean).join(' ').trim();
     if (!combinedQuery) return [];
 
-    const queryTf = buildTermFreq(combinedQuery);
-    const idfMap = computeIdfMap(pool);
     const anyHasEmbedding = pool.some((t) => Array.isArray(t.embedding));
     const queryEmbedding = anyHasEmbedding
       ? await tryGeminiEmbed(this.store, this.fetch, combinedQuery)
       : null;
 
-    const scored = pool.map((turn) => {
-      const lexical = cosineSparse(queryTf, turn.tf || {}, idfMap);
-      let score = lexical;
-      if (queryEmbedding && Array.isArray(turn.embedding)) {
-        const semantic = cosineDense(queryEmbedding, turn.embedding);
-        score = 0.7 * semantic + 0.3 * lexical;
-      }
-      return {
-        id: turn.id,
-        chatId: turn.chatId,
-        turnIndex: turn.turnIndex,
-        role: turn.role,
-        timestamp: turn.timestamp,
-        text: turn.text,
-        score
-      };
-    });
-
-    scored.sort((a, b) => b.score - a.score);
-    return scored.slice(0, topK).filter((item) => item.score > 0.01);
+    const ranked = rankHybridItems(pool, combinedQuery, queryEmbedding, { recencyBoost: 0.35 });
+    return ranked
+      .slice(0, topK)
+      .filter((r) => r.score > 0.02)
+      .map((r) => ({
+        id: r.item.id,
+        chatId: r.item.chatId,
+        turnIndex: r.item.turnIndex,
+        role: r.item.role,
+        timestamp: r.item.timestamp,
+        text: r.item.text,
+        score: r.score,
+        bm25Score: r.bm25Score,
+        vectorScore: r.vectorScore,
+        recencyScore: r.recencyScore
+      }));
   }
 }
 

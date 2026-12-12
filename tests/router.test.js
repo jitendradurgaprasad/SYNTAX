@@ -4,7 +4,7 @@ const os = require('os');
 const path = require('path');
 const { SyntaxStore, detectProviderFromKey } = require('../src/main/store');
 const { AiRouter } = require('../src/main/aiRouter');
-const { RagEngine, chunkText } = require('../src/main/ragEngine');
+const { RagEngine, chunkText, buildLexicalStats, rankHybridItems } = require('../src/main/ragEngine');
 const { ChatMemoryEngine, partitionChatHistory } = require('../src/main/chatMemory');
 const { packContext, STATIC_CHAT_SYSTEM_PROMPT, STATIC_RAG_SYSTEM_PROMPT } = require('../src/main/contextPacker');
 const { shouldRunSummaryBatch, parseSummaryResponse, summarizeArchivedBatch } = require('../src/main/summarizer');
@@ -482,6 +482,58 @@ async function runTests() {
     });
     assert.strictEqual(updatedSumChat.summarizedCount, 6);
     assert.strictEqual(store.getChat(sumChat.id).rollingSummary, sumRes.rollingSummary);
+
+    // 13. Stage 4 True Hybrid Search (BM25 + Vector + Recency Weighting)
+    const noisyFiller = 'configuration setup details system overview '.repeat(25);
+    const bm25Items = [
+      {
+        id: 'noisy',
+        text: `${noisyFiller} database connection error`,
+        ...buildLexicalStats(`${noisyFiller} database connection error`),
+        embedding: [0.2, 0.8]
+      },
+      {
+        id: 'exact',
+        text: 'Fix ERR_CONNECTION_REFUSED in getHookPaths handler',
+        ...buildLexicalStats('Fix ERR_CONNECTION_REFUSED in getHookPaths handler'),
+        embedding: [0.9, 0.1]
+      }
+    ];
+    const bm25Only = rankHybridItems(bm25Items, 'ERR_CONNECTION_REFUSED getHookPaths');
+    assert.strictEqual(bm25Only[0].item.id, 'exact');
+    assert.ok(bm25Only[0].bm25Score > 0.3);
+    assert.strictEqual(bm25Only[1].bm25Score, 0);
+
+    const hybridBoth = rankHybridItems(bm25Items, 'connection error', [0.95, 0.05]);
+    assert.ok(hybridBoth[0].vectorScore > 0);
+    assert.strictEqual(hybridBoth[0].item.id, 'exact');
+
+    // Recency weighting in ChatMemoryEngine: newer conflicting decision outranks older one,
+    // while unrelated recent turn is not falsely boosted.
+    const recencyMemFile = path.join(os.tmpdir(), `syntax-recency-test-${Date.now()}.json`);
+    try {
+      const recencyMem = new ChatMemoryEngine(recencyMemFile, store, async () => ({
+        ok: false,
+        status: 404,
+        json: async () => ({})
+      }));
+      await recencyMem.syncChatTurns('chat-recency', [
+        { id: 'r-0', role: 'user', content: 'Our backend database engine is PostgreSQL 16.', timestamp: 1000 },
+        { id: 'r-1', role: 'assistant', content: 'Noted, backend database engine PostgreSQL 16.', timestamp: 2000 },
+        { id: 'r-2', role: 'user', content: 'Center the navbar logo using flexbox.', timestamp: 3000 },
+        { id: 'r-3', role: 'user', content: 'Our backend database engine is SQLite now.', timestamp: 9000 },
+        { id: 'r-4', role: 'user', content: 'What is the weather forecast for tomorrow?', timestamp: 10000 }
+      ]);
+
+      const recencyHits = await recencyMem.search('chat-recency', 'Which backend database engine are we using?', 3);
+      assert.ok(recencyHits.length >= 2);
+      assert.strictEqual(recencyHits[0].turnIndex, 3);
+      assert.ok(recencyHits[0].text.includes('SQLite'));
+      assert.ok(recencyHits[0].recencyScore > 0);
+      assert.ok(!recencyHits.some((h) => h.turnIndex === 4));
+    } finally {
+      if (fs.existsSync(recencyMemFile)) fs.unlinkSync(recencyMemFile);
+    }
 
     console.log('All SYNTAX store, RAG, & multi-key router tests passed!');
   } finally {

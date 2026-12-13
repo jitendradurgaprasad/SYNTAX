@@ -49,7 +49,7 @@ function detectProviderFromKey(rawKey) {
 function defaultModelForProvider(provider) {
   switch (provider) {
     case 'groq':
-      return 'llama-3.3-70b-versatile';
+      return 'qwen/qwen3.8-27b';
     case 'gemini':
     default:
       return 'gemini-flash-latest';

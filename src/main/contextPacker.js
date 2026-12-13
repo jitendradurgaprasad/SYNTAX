@@ -1,16 +1,16 @@
 const DEFAULT_CONTEXT_BUDGET = {
-  maxTotalTokens: 6000,
+  maxTotalTokens: 9000,
   maxSummaryTokens: 800,
-  maxRagTokens: 1800,
+  maxRagTokens: 3800,
   maxMemoryTokens: 900,
-  maxRecentTokens: 2000
+  maxRecentTokens: 2200
 };
 
 const STATIC_CHAT_SYSTEM_PROMPT =
   'You are SYNTAX AI, a fast, helpful, and concise desktop assistant. Help the user write, edit, code, brainstorm, and optimize prompts clearly.';
 
 const STATIC_RAG_SYSTEM_PROMPT =
-  'You are SYNTAX RAG Agent, an intelligent local knowledge assistant. Use any retrieved local document context and recalled chat memory provided with the user turn to answer accurately. Cite source file names (e.g., [Source: filename]) when referencing retrieved facts. If the retrieved context does not contain the answer, say so clearly and still try to help.';
+  'You are SYNTAX RAG Agent, an intelligent local knowledge assistant. Use any retrieved local document context and recalled chat memory provided with the user turn to answer accurately. When a query spans multiple sections, pages, or subjects in tabular records, include EVERY matching subject/record found in the retrieved context without omitting any. Cite source file names (e.g., [Source: filename]) when referencing retrieved facts. If the retrieved context does not contain the answer, say so clearly and still try to help.';
 
 /**
  * Fast, deterministic token estimator (~4 chars per token + framing overhead).

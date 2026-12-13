@@ -109,13 +109,18 @@ function scoreBm25Item(queryTokens, item, stats, k1 = 1.5, b = 0.75) {
   return raw > 0 ? raw / (raw + 2.0) : 0;
 }
 
+function extractIdentifierTokens(queryText) {
+  return tokenize(queryText).filter((t) => /\d/.test(t) && t.length >= 4);
+}
+
 /**
- * Rank items using Okapi BM25 + dense Vector cosine similarity + optional recency boost.
+ * Rank items using Okapi BM25 + dense Vector cosine similarity + exact ID boost + optional recency boost.
  */
 function rankHybridItems(items, queryText, queryEmbedding = null, { recencyBoost = 0 } = {}) {
   if (!Array.isArray(items) || items.length === 0) return [];
 
   const queryTokens = tokenize(queryText);
+  const idTokens = extractIdentifierTokens(queryText);
   const bm25Stats = computeBm25Stats(items);
 
   let minTs = Infinity;
@@ -136,8 +141,22 @@ function rankHybridItems(items, queryText, queryEmbedding = null, { recencyBoost
         ? Math.max(0, cosineDense(queryEmbedding, item.embedding))
         : 0;
 
+    let idMatchCount = 0;
+    let idMatchBonus = 0;
+    if (idTokens.length > 0) {
+      const lowerText = (item.text || '').toLowerCase();
+      for (const idTok of idTokens) {
+        if (getItemTermCount(item, idTok) > 0 || lowerText.includes(idTok)) {
+          idMatchCount += 1;
+        }
+      }
+      if (idMatchCount > 0) {
+        idMatchBonus = 0.65 * (idMatchCount / idTokens.length);
+      }
+    }
+
     const hasVec = !!(queryEmbedding && Array.isArray(item.embedding));
-    const relevance = hasVec ? 0.62 * vectorScore + 0.38 * bm25Score : bm25Score;
+    const relevance = (hasVec ? 0.62 * vectorScore + 0.38 * bm25Score : bm25Score) + idMatchBonus;
 
     let recencyScore = 0;
     if (recencyBoost > 0 && span > 0) {
@@ -154,7 +173,8 @@ function rankHybridItems(items, queryText, queryEmbedding = null, { recencyBoost
       score,
       bm25Score,
       vectorScore,
-      recencyScore
+      recencyScore,
+      idMatchCount
     };
   });
 
@@ -266,6 +286,137 @@ async function tryGeminiEmbed(store, fetchImpl, text) {
   return null;
 }
 
+const MAX_EMBED_CHUNKS = 120;
+
+function renderPdfPageItems(items = []) {
+  const rowsMap = new Map();
+  for (const item of items) {
+    const str = String(item?.str || '').trim();
+    if (!str || !Array.isArray(item.transform)) continue;
+    const x = item.transform[4] || 0;
+    const y = Math.round((item.transform[5] || 0) / 2) * 2;
+    const width = typeof item.width === 'number' ? item.width : 0;
+    if (!rowsMap.has(y)) rowsMap.set(y, []);
+    rowsMap.get(y).push({ x, width, str });
+  }
+
+  const ys = [...rowsMap.keys()].sort((a, b) => b - a);
+  const lines = [];
+  for (const y of ys) {
+    const cells = rowsMap.get(y).sort((a, b) => a.x - b.x);
+    let line = '';
+    let prevEnd = null;
+    let prevX = null;
+
+    for (const c of cells) {
+      if (prevX !== null) {
+        const gap = prevEnd !== null && prevEnd > prevX ? c.x - prevEnd : c.x - prevX;
+        if (gap > 10) {
+          line += ' | ';
+        } else if (gap > 1.5) {
+          line += ' ';
+        }
+      }
+      line += c.str;
+      prevX = c.x;
+      prevEnd = c.width > 0 ? c.x + c.width : null;
+    }
+    if (line.trim()) lines.push(line.trim());
+  }
+  return lines;
+}
+
+/**
+ * Extract PDF pages ordered visually (top-to-bottom, left-to-right) with clean
+ * column delimiters so tabular records are never concatenated together.
+ */
+async function extractPdfPagesWithLayout(buffer) {
+  const pages = [];
+  await pdfParse(buffer, {
+    pagerender: async (pageData) => {
+      const tc = await pageData.getTextContent({ normalizeWhitespace: false });
+      const lines = renderPdfPageItems(tc?.items || []);
+      pages.push({ pageNumber: pages.length + 1, lines });
+      return lines.join('\n');
+    }
+  });
+  return pages;
+}
+
+function isPageFooterLine(line) {
+  return /^\d+\s*\/\s*\d+$/.test(line) || /^page\s+\d+(?:\s+of\s+\d+)?$/i.test(line);
+}
+
+function isSectionHeaderLine(line) {
+  return /\b(?:course\s*code|course\s*title|subject\s*(?:code|name|title)?|module|chapter|section)\b/i.test(line);
+}
+
+function isTabularDataRow(line) {
+  return /^\d+\s*\|/.test(line) || /^\d+\s+[A-Z0-9]{5,}/.test(line);
+}
+
+/**
+ * Split structured PDF pages into self-contained chunks, propagating section/course
+ * headers across continuation pages and repeating column headers in every chunk.
+ */
+function chunkStructuredPages(pages = [], maxChars = 1150) {
+  const chunks = [];
+  let activeSectionHeader = '';
+  let activeColumnHeader = '';
+
+  for (const page of pages) {
+    const cleanLines = (page.lines || []).filter((l) => l && !isPageFooterLine(l));
+    if (cleanLines.length === 0) continue;
+
+    // Scan lines before the first tabular data row for section & column headers
+    const firstDataIdx = cleanLines.findIndex(isTabularDataRow);
+    const topEnd = firstDataIdx === -1 ? Math.min(8, cleanLines.length) : firstDataIdx;
+    const headerLines = cleanLines.slice(0, topEnd);
+    const bodyLines = firstDataIdx === -1 ? cleanLines : cleanLines.slice(firstDataIdx);
+
+    const sectionParts = headerLines.filter(isSectionHeaderLine);
+    if (sectionParts.length > 0) {
+      activeSectionHeader = sectionParts.join(' | ');
+    }
+
+    const colParts = headerLines.filter((l) => !isSectionHeaderLine(l) && /\|/.test(l));
+    if (colParts.length > 0) {
+      activeColumnHeader = colParts.join(' | ');
+    }
+
+    const prefixLines = [];
+    const pageTag = activeSectionHeader
+      ? `[Page ${page.pageNumber} | ${activeSectionHeader}]`
+      : `[Page ${page.pageNumber}]`;
+    prefixLines.push(pageTag);
+    if (activeColumnHeader && firstDataIdx !== -1) {
+      prefixLines.push(`Columns: ${activeColumnHeader}`);
+    }
+    const prefix = prefixLines.join('\n');
+
+    // Group body lines into chunks under maxChars, keeping every chunk prefixed
+    let currentLines = [];
+    let currentLen = prefix.length + 1;
+
+    for (const line of bodyLines) {
+      const addLen = line.length + 1;
+      if (currentLines.length > 0 && currentLen + addLen > maxChars) {
+        chunks.push(`${prefix}\n${currentLines.join('\n')}`);
+        currentLines = [];
+        currentLen = prefix.length + 1;
+      }
+      currentLines.push(line);
+      currentLen += addLen;
+    }
+
+    if (currentLines.length > 0) {
+      chunks.push(`${prefix}\n${currentLines.join('\n')}`);
+    }
+  }
+
+  return chunks;
+}
+
 class RagEngine {
   constructor(indexFilePath, store, fetchImpl = globalThis.fetch) {
     this.indexFilePath = indexFilePath;
@@ -317,24 +468,12 @@ class RagEngine {
     return tryGeminiEmbed(this.store, this.fetch, text);
   }
 
-  async addTextDocument({ name, sourcePath = '', content }) {
-    const clean = String(content || '').trim();
-    if (!clean) throw new Error('Document content is empty.');
-
-    // Replace existing doc with same sourcePath or name
-    if (sourcePath) {
-      const existing = this.index.docs.find((d) => d.sourcePath === sourcePath);
-      if (existing) this.deleteDocument(existing.id);
-    }
-
-    const docId = crypto.randomUUID();
-    const rawChunks = chunkText(clean);
+  async _buildChunkRecords(docId, name, rawChunks) {
     let usedEmbeddings = false;
-
     const newChunks = [];
     for (let i = 0; i < rawChunks.length; i++) {
       const text = rawChunks[i];
-      const embedding = i < 25 ? await this._tryGeminiEmbed(text) : null;
+      const embedding = i < MAX_EMBED_CHUNKS ? await this._tryGeminiEmbed(text) : null;
       if (embedding) usedEmbeddings = true;
       const lexical = buildLexicalStats(text);
       newChunks.push({
@@ -349,14 +488,30 @@ class RagEngine {
         embedding
       });
     }
+    return { newChunks, usedEmbeddings };
+  }
+
+  async addStructuredChunks({ name, sourcePath = '', rawChunks = [], charCount = 0 }) {
+    if (!Array.isArray(rawChunks) || rawChunks.length === 0) {
+      throw new Error('Document content is empty.');
+    }
+    if (sourcePath) {
+      const existing = this.index.docs.find((d) => d.sourcePath === sourcePath);
+      if (existing) this.deleteDocument(existing.id);
+    }
+
+    const docId = crypto.randomUUID();
+    const { newChunks, usedEmbeddings } = await this._buildChunkRecords(docId, name, rawChunks);
+    const totalChars = charCount || rawChunks.reduce((sum, c) => sum + c.length, 0);
 
     const docEntry = {
       id: docId,
       name,
       sourcePath,
       chunkCount: newChunks.length,
-      charCount: clean.length,
+      charCount: totalChars,
       mode: usedEmbeddings ? 'hybrid-embedding' : 'local-tfidf',
+      ragVersion: 2,
       createdAt: Date.now()
     };
 
@@ -366,6 +521,18 @@ class RagEngine {
     return docEntry;
   }
 
+  async addTextDocument({ name, sourcePath = '', content }) {
+    const clean = String(content || '').trim();
+    if (!clean) throw new Error('Document content is empty.');
+    const rawChunks = chunkText(clean);
+    return this.addStructuredChunks({
+      name,
+      sourcePath,
+      rawChunks,
+      charCount: clean.length
+    });
+  }
+
   async indexFilePaths(filePaths) {
     const added = [];
     for (const fp of filePaths) {
@@ -373,21 +540,40 @@ class RagEngine {
         const stat = fs.statSync(fp);
         if (stat.isFile() && stat.size <= 20 * 1024 * 1024) {
           const ext = path.extname(fp).toLowerCase();
-          let content = '';
           if (ext === '.pdf') {
             const buffer = fs.readFileSync(fp);
+            const pages = await extractPdfPagesWithLayout(buffer);
+            const structuredChunks = chunkStructuredPages(pages);
+            if (structuredChunks.length > 0) {
+              const totalChars = pages.reduce((s, p) => s + p.lines.join('\n').length, 0);
+              const doc = await this.addStructuredChunks({
+                name: path.basename(fp),
+                sourcePath: fp,
+                rawChunks: structuredChunks,
+                charCount: totalChars
+              });
+              added.push(doc);
+              continue;
+            }
             const parsed = await pdfParse(buffer);
-            content = parsed?.text || '';
+            const fallbackText = parsed?.text || '';
+            if (!fallbackText.trim()) continue;
+            const doc = await this.addTextDocument({
+              name: path.basename(fp),
+              sourcePath: fp,
+              content: fallbackText
+            });
+            added.push(doc);
           } else {
-            content = fs.readFileSync(fp, 'utf8');
+            const content = fs.readFileSync(fp, 'utf8');
+            if (!content.trim()) continue;
+            const doc = await this.addTextDocument({
+              name: path.basename(fp),
+              sourcePath: fp,
+              content
+            });
+            added.push(doc);
           }
-          if (!content.trim()) continue;
-          const doc = await this.addTextDocument({
-            name: path.basename(fp),
-            sourcePath: fp,
-            content
-          });
-          added.push(doc);
         }
       } catch (err) {
         console.error('Failed to index file:', fp, err);
@@ -447,9 +633,13 @@ class RagEngine {
     const queryEmbedding = anyHasEmbedding ? await this._tryGeminiEmbed(combinedQuery) : null;
 
     const ranked = rankHybridItems(this.index.chunks, combinedQuery, queryEmbedding, { recencyBoost: 0 });
-    return ranked
+    const hasExactIdHits = ranked.some((r) => r.idMatchCount > 0);
+    const filtered = hasExactIdHits
+      ? ranked.filter((r) => r.idMatchCount > 0)
+      : ranked.filter((r) => r.score > 0.02);
+
+    return filtered
       .slice(0, topK)
-      .filter((r) => r.score > 0.02)
       .map((r) => ({
         id: r.item.id,
         docId: r.item.docId,
@@ -466,6 +656,9 @@ class RagEngine {
 module.exports = {
   RagEngine,
   chunkText,
+  chunkStructuredPages,
+  extractPdfPagesWithLayout,
+  renderPdfPageItems,
   tokenize,
   buildLexicalStats,
   buildTermFreq,

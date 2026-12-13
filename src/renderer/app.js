@@ -16,10 +16,11 @@ let toastTimer = null;
 let animatingMessageId = null;
 
 const PROVIDER_MODELS = {
-  groq: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'],
+  groq: ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile'],
   gemini: [
     'gemini-flash-latest',
     'gemini-3.8-flash',
+    'gemini-3.7-flash',
     'gemini-4-hydrogen',
     'gemini-4-neon',
     'gemini-pro-latest',

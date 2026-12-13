@@ -203,25 +203,28 @@ class AiRouter {
       });
     }
 
-    // Step 1: Agentic query expansion (fast via Groq)
+    // Step 1: Agentic query expansion (skip when query already contains an exact alphanumeric ID to avoid noise/extra latency)
     let searchQueries = [message];
-    try {
-      const planRes = await this.complete({
-        systemPrompt:
-          'Extract 3 to 6 concise search keywords or short phrases from the user query to search a local document/code knowledge base. Return ONLY the keywords separated by spaces.',
-        messages: [{ role: 'user', content: message }],
-        temperature: 0.1,
-        preferProviders: ['groq']
-      });
-      if (planRes?.text) {
-        searchQueries.push(planRes.text.trim());
+    const hasExactIdentifier = /\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{5,}\b/.test(message || '');
+    if (!hasExactIdentifier) {
+      try {
+        const planRes = await this.complete({
+          systemPrompt:
+            'Extract 3 to 6 concise search keywords or short phrases from the user query to search a local document/code knowledge base. Return ONLY the keywords separated by spaces.',
+          messages: [{ role: 'user', content: message }],
+          temperature: 0.1,
+          preferProviders: ['groq']
+        });
+        if (planRes?.text) {
+          searchQueries.push(planRes.text.trim());
+        }
+      } catch {
+        // Proceed with original message query if planning step fails
       }
-    } catch {
-      // Proceed with original message query if planning step fails
     }
 
     // Step 2: Retrieve top matching chunks from local knowledge base + archived chat memory
-    const hits = await ragEngine.search(searchQueries, 5);
+    const hits = await ragEngine.search(searchQueries, 12);
     let memoryHits = [];
     if (chatMemory && chatId && chatMemory.hasTurns(chatId)) {
       try {
@@ -289,7 +292,7 @@ class AiRouter {
       return this._callOpenAICompat({
         endpoint: 'https://api.groq.com/openai/v1/chat/completions',
         key,
-        model: model || 'llama-3.3-70b-versatile',
+        model: model || 'qwen/qwen3.8-27b',
         messages,
         systemPrompt,
         temperature

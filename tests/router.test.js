@@ -4,7 +4,14 @@ const os = require('os');
 const path = require('path');
 const { SyntaxStore, detectProviderFromKey } = require('../src/main/store');
 const { AiRouter } = require('../src/main/aiRouter');
-const { RagEngine, chunkText, buildLexicalStats, rankHybridItems } = require('../src/main/ragEngine');
+const {
+  RagEngine,
+  chunkText,
+  chunkStructuredPages,
+  renderPdfPageItems,
+  buildLexicalStats,
+  rankHybridItems
+} = require('../src/main/ragEngine');
 const { ChatMemoryEngine, partitionChatHistory } = require('../src/main/chatMemory');
 const { packContext, STATIC_CHAT_SYSTEM_PROMPT, STATIC_RAG_SYSTEM_PROMPT } = require('../src/main/contextPacker');
 const { shouldRunSummaryBatch, parseSummaryResponse, summarizeArchivedBatch } = require('../src/main/summarizer');
@@ -533,6 +540,56 @@ async function runTests() {
       assert.ok(!recencyHits.some((h) => h.turnIndex === 4));
     } finally {
       if (fs.existsSync(recencyMemFile)) fs.unlinkSync(recencyMemFile);
+    }
+
+    // 14. Layout-aware PDF page chunking & exact-ID RAG filtering
+    const page1Lines = renderPdfPageItems([
+      { str: 'Course Code: 25CSE201', width: 100, transform: [1, 0, 0, 1, 50, 740] },
+      { str: 'Course Title: Database Management System', width: 180, transform: [1, 0, 0, 1, 200, 740] },
+      { str: 'S.No.', width: 25, transform: [1, 0, 0, 1, 50, 710] },
+      { str: 'Reg. No.', width: 45, transform: [1, 0, 0, 1, 95, 710] },
+      { str: 'Student Name', width: 80, transform: [1, 0, 0, 1, 185, 710] },
+      { str: 'SEE-Theory', width: 60, transform: [1, 0, 0, 1, 350, 710] },
+      { str: '6', width: 10, transform: [1, 0, 0, 1, 50, 680] },
+      { str: '25RBAIM0007', width: 70, transform: [1, 0, 0, 1, 95, 680] },
+      { str: 'Medisetti Jitendra', width: 90, transform: [1, 0, 0, 1, 185, 680] },
+      { str: '65', width: 15, transform: [1, 0, 0, 1, 350, 680] },
+      { str: '54', width: 15, transform: [1, 0, 0, 1, 420, 680] }
+    ]);
+    assert.ok(page1Lines.some((l) => l.includes('6 | 25RBAIM0007 | Medisetti Jitendra | 65 | 54')));
+
+    const structuredChunks = chunkStructuredPages([
+      { pageNumber: 1, lines: page1Lines },
+      {
+        pageNumber: 2,
+        lines: [
+          'S.No. | Reg. No. | Student Name | SEE-Theory',
+          '54 | 25RBAIM0054 | Daptharband Manasa | 52 | 44',
+          '2/12'
+        ]
+      }
+    ]);
+    assert.strictEqual(structuredChunks.length, 2);
+    // Continuation page inherits Course Code & Course Title from page 1
+    assert.ok(structuredChunks[1].includes('[Page 2 | Course Code: 25CSE201 | Course Title: Database Management System]'));
+    assert.ok(structuredChunks[1].includes('54 | 25RBAIM0054 | Daptharband Manasa | 52 | 44'));
+
+    const idRagFile = path.join(os.tmpdir(), `syntax-id-rag-${Date.now()}.json`);
+    try {
+      const idRag = new RagEngine(idRagFile, store, mockFetch);
+      await idRag.addStructuredChunks({
+        name: 'marks.pdf',
+        rawChunks: [
+          '[Page 1 | Course Title: Applied Statistics]\n6 | 25RBAIM0007 | Jitendra | 39',
+          '[Page 3 | Course Title: DBMS]\n6 | 25RBAIM0007 | Jitendra | 65 | 54',
+          '[Page 4 | Course Title: DBMS]\n54 | 25RBAIM0054 | Manasa | 52 | 44'
+        ]
+      });
+      const idHits = await idRag.search(['marks of 25RBAIM0007 across all subjects'], 10);
+      assert.strictEqual(idHits.length, 2);
+      assert.ok(idHits.every((h) => h.text.includes('25RBAIM0007')));
+    } finally {
+      if (fs.existsSync(idRagFile)) fs.unlinkSync(idRagFile);
     }
 
     console.log('All SYNTAX store, RAG, & multi-key router tests passed!');

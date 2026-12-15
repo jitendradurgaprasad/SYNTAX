@@ -1,4 +1,5 @@
 const { packContext } = require('./contextPacker');
+const { evaluateRetrievalGate } = require('./retrievalGate');
 
 const TRANSFORM_PROMPTS = {
   syntax_fix:
@@ -145,10 +146,21 @@ class AiRouter {
     chatId = null,
     rollingSummary = '',
     activeFacts = [],
+    gateOverride = null,
     budget = {}
   }) {
+    const hasMemory = !!(chatMemory && chatId && chatMemory.hasTurns(chatId));
+    const gate =
+      gateOverride ||
+      evaluateRetrievalGate({
+        message,
+        recentHistory: history,
+        hasDocs: false,
+        hasMemory
+      });
+
     let memoryHits = [];
-    if (chatMemory && chatId && chatMemory.hasTurns(chatId)) {
+    if (gate.shouldSearchMemory && hasMemory) {
       try {
         memoryHits = await chatMemory.search(chatId, message, 4);
       } catch {
@@ -164,6 +176,7 @@ class AiRouter {
       memoryHits,
       rollingSummary,
       activeFacts,
+      gate,
       budget
     });
 
@@ -190,23 +203,32 @@ class AiRouter {
     activeFacts = [],
     budget = {}
   }) {
-    if (!ragEngine || !ragEngine.hasChunks()) {
+    const hasDocs = !!(ragEngine && ragEngine.hasChunks());
+    const hasMemory = !!(chatMemory && chatId && chatMemory.hasTurns(chatId));
+    const gate = evaluateRetrievalGate({
+      message,
+      recentHistory: history,
+      hasDocs,
+      hasMemory
+    });
+
+    if (gate.decision === 'skip' || (!gate.shouldSearchDocs && !gate.shouldSearchMemory)) {
       return this.chat({
         history,
         fullHistory,
         message,
-        chatMemory,
-        chatId,
+        chatMemory: null,
+        chatId: null,
         rollingSummary,
         activeFacts,
+        gateOverride: gate,
         budget
       });
     }
 
-    // Step 1: Agentic query expansion (skip when query already contains an exact alphanumeric ID to avoid noise/extra latency)
+    // Step 1: Agentic query expansion (gated to skip redundant call on exact IDs/symbols/short queries)
     let searchQueries = [message];
-    const hasExactIdentifier = /\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{5,}\b/.test(message || '');
-    if (!hasExactIdentifier) {
+    if (gate.shouldExpandQuery) {
       try {
         const planRes = await this.complete({
           systemPrompt:
@@ -223,10 +245,10 @@ class AiRouter {
       }
     }
 
-    // Step 2: Retrieve top matching chunks from local knowledge base + archived chat memory
-    const hits = await ragEngine.search(searchQueries, 12);
+    // Step 2: Retrieve top matching chunks from gated sources
+    const hits = gate.shouldSearchDocs ? await ragEngine.search(searchQueries, 12) : [];
     let memoryHits = [];
-    if (chatMemory && chatId && chatMemory.hasTurns(chatId)) {
+    if (gate.shouldSearchMemory && hasMemory) {
       try {
         memoryHits = await chatMemory.search(chatId, searchQueries, 3);
       } catch {
@@ -243,13 +265,14 @@ class AiRouter {
         chatId: null,
         rollingSummary,
         activeFacts,
+        gateOverride: gate,
         budget
       });
     }
 
     // Step 3: Pack context in static -> semi-static -> dynamic order for prompt caching
     const packed = packContext({
-      mode: 'rag',
+      mode: hits && hits.length > 0 ? 'rag' : 'chat',
       userMessage: message,
       recentHistory: history,
       fullHistory,
@@ -257,6 +280,7 @@ class AiRouter {
       memoryHits,
       rollingSummary,
       activeFacts,
+      gate,
       budget
     });
 

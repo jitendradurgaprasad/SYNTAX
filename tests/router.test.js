@@ -14,7 +14,8 @@ const {
 } = require('../src/main/ragEngine');
 const { ChatMemoryEngine, partitionChatHistory } = require('../src/main/chatMemory');
 const { packContext, STATIC_CHAT_SYSTEM_PROMPT, STATIC_RAG_SYSTEM_PROMPT } = require('../src/main/contextPacker');
-const { shouldRunSummaryBatch, parseSummaryResponse, summarizeArchivedBatch } = require('../src/main/summarizer');
+const { summarizeArchivedBatch, shouldRunSummaryBatch, parseSummaryResponse } = require('../src/main/summarizer');
+const { evaluateRetrievalGate } = require('../src/main/retrievalGate');
 const { getHookPaths, resolveHookLaunchTarget, createHookController } = require('../src/main/hookRunner');
 const { isLikelyCode, CODING_LANGUAGES } = require('../src/main/codeUtils');
 
@@ -591,6 +592,86 @@ async function runTests() {
     } finally {
       if (fs.existsSync(idRagFile)) fs.unlinkSync(idRagFile);
     }
+
+    // 15. Stage 5 Retrieval Gating
+    const gGreeting = evaluateRetrievalGate({
+      message: 'Thanks, got it!',
+      recentHistory: [{ role: 'assistant', content: 'Done.' }],
+      hasDocs: true,
+      hasMemory: true
+    });
+    assert.strictEqual(gGreeting.decision, 'skip');
+    assert.strictEqual(gGreeting.reason, 'greeting_or_acknowledgement');
+    assert.strictEqual(gGreeting.shouldSearchDocs, false);
+    assert.strictEqual(gGreeting.shouldExpandQuery, false);
+
+    const gFollowUp = evaluateRetrievalGate({
+      message: 'make that shorter',
+      recentHistory: [{ role: 'assistant', content: 'Long explanation...' }],
+      hasDocs: true,
+      hasMemory: true
+    });
+    assert.strictEqual(gFollowUp.decision, 'skip');
+    assert.strictEqual(gFollowUp.reason, 'immediate_followup_in_window');
+
+    const gMemOnly = evaluateRetrievalGate({
+      message: 'remember what we decided earlier?',
+      recentHistory: [{ role: 'user', content: 'ok' }],
+      hasDocs: true,
+      hasMemory: true
+    });
+    assert.strictEqual(gMemOnly.decision, 'memory_only');
+    assert.strictEqual(gMemOnly.shouldSearchMemory, true);
+    assert.strictEqual(gMemOnly.shouldSearchDocs, false);
+
+    const gExactId = evaluateRetrievalGate({
+      message: 'Show marks of 25RBAIM0007',
+      recentHistory: [],
+      hasDocs: true,
+      hasMemory: false
+    });
+    assert.strictEqual(gExactId.decision, 'docs_only');
+    assert.strictEqual(gExactId.shouldSearchDocs, true);
+    assert.strictEqual(gExactId.shouldExpandQuery, false);
+
+    const gFullRag = evaluateRetrievalGate({
+      message: 'Explain how the authentication middleware handles token expiration',
+      recentHistory: [],
+      hasDocs: true,
+      hasMemory: true
+    });
+    assert.strictEqual(gFullRag.decision, 'full_rag');
+    assert.strictEqual(gFullRag.shouldSearchDocs, true);
+    assert.strictEqual(gFullRag.shouldSearchMemory, true);
+    assert.strictEqual(gFullRag.shouldExpandQuery, true);
+
+    // End-to-end ragAgentChat skips search & query expansion on immediate follow-up
+    let gateLlmCalls = 0;
+    let searchCalled = false;
+    const gateRouter = new AiRouter(store, async () => {
+      gateLlmCalls += 1;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ choices: [{ message: { content: 'Shortened reply.' } }] })
+      };
+    });
+    const spyRag = {
+      hasChunks: () => true,
+      search: async () => {
+        searchCalled = true;
+        return [];
+      }
+    };
+    const gatedReply = await gateRouter.ragAgentChat({
+      history: [{ role: 'assistant', content: 'Previous detailed answer.' }],
+      message: 'make that shorter',
+      ragEngine: spyRag
+    });
+    assert.strictEqual(searchCalled, false);
+    assert.strictEqual(gateLlmCalls, 1);
+    assert.strictEqual(gatedReply.contextReport.gate.decision, 'skip');
+    assert.strictEqual(gatedReply.text, 'Shortened reply.');
 
     console.log('All SYNTAX store, RAG, & multi-key router tests passed!');
   } finally {

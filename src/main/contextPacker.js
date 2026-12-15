@@ -71,6 +71,7 @@ function packContext({
   memoryHits = [],
   rollingSummary = '',
   activeFacts = [],
+  gate = null,
   budget = {}
 }) {
   const cfg = { ...DEFAULT_CONTEXT_BUDGET, ...budget };
@@ -203,7 +204,8 @@ function packContext({
       includedMemoryCount: memSelection.included.length,
       droppedMemoryCount: memSelection.dropped.length,
       includedRecentCount: keptRecent.length,
-      droppedRecentCount
+      droppedRecentCount,
+      gate: gate || null
     }
   };
 }

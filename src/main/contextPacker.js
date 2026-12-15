@@ -179,6 +179,40 @@ function packContext({
   const cachedPrefixTokens = staticSystemTokens + summaryTokens;
   const cachedPrefixRatio = totalTokens > 0 ? Math.round((cachedPrefixTokens / totalTokens) * 100) : 100;
 
+  const ragTraces = [
+    ...ragSelection.included.map((x) => ({
+      docName: x.item.docName || 'Document',
+      chunkIndex: x.item.chunkIndex ?? 0,
+      score: Math.round(Math.min(1, x.item.score || 0) * 100),
+      tokens: x.tokens,
+      status: 'included'
+    })),
+    ...ragSelection.dropped.map((item) => ({
+      docName: item.docName || 'Document',
+      chunkIndex: item.chunkIndex ?? 0,
+      score: Math.round(Math.min(1, item.score || 0) * 100),
+      tokens: estimateTokens(item.text) + 12,
+      status: 'dropped'
+    }))
+  ].slice(0, 12);
+
+  const memoryTraces = [
+    ...memSelection.included.map((x) => ({
+      turnIndex: x.item.turnIndex ?? 0,
+      role: x.item.role || 'user',
+      score: Math.round(Math.min(1, x.item.score || 0) * 100),
+      tokens: x.tokens,
+      status: 'included'
+    })),
+    ...memSelection.dropped.map((item) => ({
+      turnIndex: item.turnIndex ?? 0,
+      role: item.role || 'user',
+      score: Math.round(Math.min(1, item.score || 0) * 100),
+      tokens: estimateTokens(item.text) + 12,
+      status: 'dropped'
+    }))
+  ].slice(0, 8);
+
   return {
     systemPrompt: staticSystemPrompt,
     messages,
@@ -191,6 +225,8 @@ function packContext({
       savingsPct,
       cachedPrefixTokens,
       cachedPrefixRatio,
+      summaryActive: !!packedSummary,
+      factsCount: Array.isArray(activeFacts) ? activeFacts.length : 0,
       blocks: {
         staticSystemTokens,
         summaryTokens,
@@ -205,6 +241,8 @@ function packContext({
       droppedMemoryCount: memSelection.dropped.length,
       includedRecentCount: keptRecent.length,
       droppedRecentCount,
+      ragTraces,
+      memoryTraces,
       gate: gate || null
     }
   };

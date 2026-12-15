@@ -673,6 +673,31 @@ async function runTests() {
     assert.strictEqual(gatedReply.contextReport.gate.decision, 'skip');
     assert.strictEqual(gatedReply.text, 'Shortened reply.');
 
+    // 16. Stage 6 Context Inspector Trace Telemetry (included vs dropped chunks & summary state)
+    const tracePacked = packContext({
+      mode: 'rag',
+      userMessage: 'Check trace report',
+      rollingSummary: 'Summary present.',
+      activeFacts: ['Fact A', 'Fact B'],
+      ragHits: [
+        { docName: 'keep.md', chunkIndex: 0, text: 'short text', score: 0.92 },
+        { docName: 'drop.md', chunkIndex: 4, text: 'word '.repeat(500), score: 0.45 }
+      ],
+      memoryHits: [
+        { turnIndex: 2, role: 'user', text: 'Remember this detail', score: 0.81 }
+      ],
+      budget: {
+        maxTotalTokens: 1500,
+        maxRagTokens: 120,
+        maxMemoryTokens: 200
+      }
+    });
+    assert.strictEqual(tracePacked.contextReport.summaryActive, true);
+    assert.strictEqual(tracePacked.contextReport.factsCount, 2);
+    assert.ok(tracePacked.contextReport.ragTraces.some((t) => t.docName === 'keep.md' && t.status === 'included'));
+    assert.ok(tracePacked.contextReport.ragTraces.some((t) => t.docName === 'drop.md' && t.status === 'dropped'));
+    assert.ok(tracePacked.contextReport.memoryTraces.some((t) => t.turnIndex === 2 && t.status === 'included'));
+
     console.log('All SYNTAX store, RAG, & multi-key router tests passed!');
   } finally {
     if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);

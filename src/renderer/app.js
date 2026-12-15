@@ -14,6 +14,8 @@ let isSendingChat = false;
 let editingKeyId = null;
 let toastTimer = null;
 let animatingMessageId = null;
+const expandedInspectorIds = new Set();
+let sessionMemoryExpanded = false;
 
 const PROVIDER_MODELS = {
   groq: ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile'],
@@ -297,6 +299,199 @@ function createKurtosisLoaderEl(label = 'SYNTAX is generating…') {
   return el;
 }
 
+function formatGateDecision(decision) {
+  switch (decision) {
+    case 'skip': return 'SKIP';
+    case 'memory_only': return 'MEMORY';
+    case 'docs_only': return 'DOCS';
+    case 'full_rag': return 'FULL RAG';
+    default: return 'DIRECT';
+  }
+}
+
+function createSessionMemoryBanner(chat) {
+  const facts = Array.isArray(chat?.activeFacts) ? chat.activeFacts : [];
+  const summary = String(chat?.rollingSummary || '').trim();
+  const archivedCount = chat?.summarizedCount || 0;
+  if (!summary && facts.length === 0 && archivedCount === 0) return null;
+
+  const banner = document.createElement('div');
+  banner.className = 'session-memory-banner';
+
+  const header = document.createElement('div');
+  header.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; cursor:pointer;';
+  const title = document.createElement('div');
+  title.innerHTML = `<strong>🧠 Session Memory</strong> <span class="muted">• ${archivedCount} summarized turns • ${facts.length} active fact(s)</span>`;
+  const toggle = document.createElement('span');
+  toggle.className = 'muted';
+  toggle.textContent = sessionMemoryExpanded ? 'Hide ▴' : 'Inspect ▾';
+  header.appendChild(title);
+  header.appendChild(toggle);
+
+  const details = document.createElement('div');
+  details.className = `session-memory-details${sessionMemoryExpanded ? ' open' : ''}`;
+  if (summary) {
+    const sumEl = document.createElement('div');
+    sumEl.textContent = `Summary: ${summary}`;
+    details.appendChild(sumEl);
+  }
+  if (facts.length > 0) {
+    const factsEl = document.createElement('div');
+    factsEl.style.marginTop = '4px';
+    factsEl.textContent = `Active Decisions: ${facts.join(' | ')}`;
+    details.appendChild(factsEl);
+  }
+
+  header.addEventListener('click', () => {
+    sessionMemoryExpanded = !sessionMemoryExpanded;
+    details.classList.toggle('open', sessionMemoryExpanded);
+    toggle.textContent = sessionMemoryExpanded ? 'Hide ▴' : 'Inspect ▾';
+  });
+
+  banner.appendChild(header);
+  banner.appendChild(details);
+  return banner;
+}
+
+function createContextInspectorFooter(m) {
+  const ctx = m.contextMeta;
+  const hasMeta = !!m.keyLabel;
+  if (!hasMeta && !ctx) return null;
+
+  const wrap = document.createElement('div');
+  const footer = document.createElement('div');
+  footer.className = 'msg-footer';
+
+  if (hasMeta) {
+    const meta = document.createElement('div');
+    meta.className = 'msg-meta';
+    meta.style.marginTop = '0';
+    meta.textContent = `${m.provider?.toUpperCase() || 'AI'} • ${m.model || ''} • via ${m.keyLabel}`;
+    footer.appendChild(meta);
+  }
+
+  if (!ctx) {
+    wrap.appendChild(footer);
+    return wrap;
+  }
+
+  const gateDecision = ctx.gate?.decision || 'direct';
+  const toggleBtn = document.createElement('button');
+  toggleBtn.className = 'ctx-toggle-btn';
+  const dot = document.createElement('span');
+  dot.className = `ctx-gate-dot ${gateDecision}`;
+  const label = document.createElement('span');
+  const saveText = ctx.tokensSaved > 0 ? ` • -${ctx.savingsPct}%` : '';
+  label.textContent = `Context: ${formatGateDecision(gateDecision)} • Cache ${ctx.cachedPrefixRatio ?? 100}% • ${ctx.totalTokens || 0} tok${saveText} ▾`;
+  toggleBtn.appendChild(dot);
+  toggleBtn.appendChild(label);
+  footer.appendChild(toggleBtn);
+  wrap.appendChild(footer);
+
+  const panel = document.createElement('div');
+  const isOpen = m.id && expandedInspectorIds.has(m.id);
+  panel.className = `ctx-inspector${isOpen ? ' open' : ''}`;
+
+  // Stacked proportional token bar
+  const blocks = ctx.blocks || {};
+  const total = Math.max(1, ctx.totalTokens || 1);
+  const bar = document.createElement('div');
+  bar.className = 'ctx-bar';
+  const segments = [
+    ['ctx-seg-static', blocks.staticSystemTokens || 0, 'Static Prefix (Cached)'],
+    ['ctx-seg-summary', blocks.summaryTokens || 0, 'Session Summary/Facts (Semi-Static)'],
+    ['ctx-seg-recent', blocks.recentHistoryTokens || 0, 'Recent Sliding Window'],
+    ['ctx-seg-rag', blocks.ragTokens || 0, 'RAG Document Chunks'],
+    ['ctx-seg-memory', blocks.memoryTokens || 0, 'Archived Chat Memory'],
+    ['ctx-seg-query', blocks.userMessageTokens || 0, 'User Query']
+  ];
+  for (const [cls, val, title] of segments) {
+    if (val <= 0) continue;
+    const seg = document.createElement('div');
+    seg.className = cls;
+    seg.style.width = `${Math.max(2, (val / total) * 100)}%`;
+    seg.title = `${title}: ${val} tokens`;
+    bar.appendChild(seg);
+  }
+  panel.appendChild(bar);
+
+  // Metrics grid
+  const grid = document.createElement('div');
+  grid.className = 'ctx-metrics-grid';
+  const metricCards = [
+    ['Prefix Cached', `${ctx.cachedPrefixTokens || 0} tok (${ctx.cachedPrefixRatio ?? 100}%)`],
+    ['Tokens vs Naive', `${ctx.totalTokens || 0} / ${ctx.naiveTokens || ctx.totalTokens || 0} (${ctx.savingsPct || 0}% saved)`],
+    ['Retrieval Gate', `${formatGateDecision(gateDecision)} (${ctx.gate?.reason || 'n/a'})`],
+    ['Recent Window', `${ctx.includedRecentCount || 0} kept, ${ctx.droppedRecentCount || 0} dropped`],
+    ['RAG / Memory', `${ctx.includedRagCount || 0} docs (${ctx.droppedRagCount || 0} dropped) • ${ctx.includedMemoryCount || 0} mem`],
+    ['Summary / Facts', `${blocks.summaryTokens || 0} tok • ${ctx.factsCount || 0} facts`]
+  ];
+  for (const [k, v] of metricCards) {
+    const card = document.createElement('div');
+    card.className = 'ctx-metric';
+    const kl = document.createElement('div');
+    kl.className = 'ctx-metric-label';
+    kl.textContent = k;
+    const kv = document.createElement('div');
+    kv.className = 'ctx-metric-val';
+    kv.textContent = v;
+    card.appendChild(kl);
+    card.appendChild(kv);
+    grid.appendChild(card);
+  }
+  panel.appendChild(grid);
+
+  // Winning and dropped chunk/memory traces
+  const traces = [
+    ...(ctx.ragTraces || []).map((t) => ({
+      name: `📄 ${t.docName} #${(t.chunkIndex ?? 0) + 1}`,
+      detail: `${t.tokens} tok • ${t.score}%`,
+      status: t.status
+    })),
+    ...(ctx.memoryTraces || []).map((t) => ({
+      name: `💬 Turn ${(t.turnIndex ?? 0) + 1} (${t.role})`,
+      detail: `${t.tokens} tok • ${t.score}%`,
+      status: t.status
+    }))
+  ];
+  if (traces.length > 0) {
+    const traceList = document.createElement('div');
+    traceList.className = 'ctx-traces';
+    for (const tr of traces) {
+      const row = document.createElement('div');
+      row.className = 'ctx-trace-row';
+      const left = document.createElement('span');
+      left.textContent = tr.name;
+      const right = document.createElement('span');
+      right.style.cssText = 'display:inline-flex; align-items:center; gap:6px;';
+      const det = document.createElement('span');
+      det.className = 'muted';
+      det.textContent = tr.detail;
+      const st = document.createElement('span');
+      st.className = `ctx-trace-status ${tr.status}`;
+      st.textContent = tr.status === 'included' ? 'KEPT' : 'DROPPED';
+      right.appendChild(det);
+      right.appendChild(st);
+      row.appendChild(left);
+      row.appendChild(right);
+      traceList.appendChild(row);
+    }
+    panel.appendChild(traceList);
+  }
+
+  toggleBtn.addEventListener('click', () => {
+    const nowOpen = !panel.classList.contains('open');
+    panel.classList.toggle('open', nowOpen);
+    if (m.id) {
+      if (nowOpen) expandedInspectorIds.add(m.id);
+      else expandedInspectorIds.delete(m.id);
+    }
+  });
+
+  wrap.appendChild(panel);
+  return wrap;
+}
+
 function renderActiveChatMessages() {
   const box = $('chatMessages');
   const chat = appState.chats.find((c) => c.id === activeChatId);
@@ -309,6 +504,11 @@ function renderActiveChatMessages() {
       </div>
     `;
     return;
+  }
+
+  const memBanner = createSessionMemoryBanner(chat);
+  if (memBanner) {
+    box.appendChild(memBanner);
   }
 
   for (const m of chat.messages) {
@@ -351,11 +551,9 @@ function renderActiveChatMessages() {
       el.appendChild(srcWrap);
     }
 
-    if (m.role === 'assistant' && m.keyLabel) {
-      const meta = document.createElement('div');
-      meta.className = 'msg-meta';
-      meta.textContent = `${m.provider?.toUpperCase() || 'AI'} • ${m.model || ''} • via ${m.keyLabel}`;
-      el.appendChild(meta);
+    if (m.role === 'assistant') {
+      const footerEl = createContextInspectorFooter(m);
+      if (footerEl) el.appendChild(footerEl);
     }
     box.appendChild(el);
   }

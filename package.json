@@ -1,6 +1,6 @@
 {
   "name": "syntax-ai",
-  "version": "1.3.14",
+  "version": "1.4.0",
   "description": "SYNTAX — System-wide AI writing, prompt optimization, document studio, and multi-key chatbot desktop assistant.",
   "main": "src/main/main.js",
   "scripts": {
@@ -10,6 +10,7 @@
     "build:installer:mac": "electron-builder --mac",
     "start": "electron .",
     "dev": "electron . --dev",
+    "eval": "node tests/evalHarness.js",
     "test": "node tests/router.test.js"
   },
   "build": {

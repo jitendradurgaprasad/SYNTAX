@@ -1,0 +1,28 @@
+{
+  "turnsEvaluated": 100,
+  "totalMessages": 200,
+  "summaryBatchesRun": 31,
+  "syntaxEngine": {
+    "totalInputTokens": 138681,
+    "avgTokensPerTurn": 1387,
+    "peakTokensPerTurn": 1920,
+    "tokensSavedVsNaive": 737110,
+    "tokensSavedPct": 84.2,
+    "avgCachedPrefixPct": 10.6,
+    "gateSkips": 18,
+    "gateSkipRatePct": 18,
+    "recallAccuracyPct": 100,
+    "overrideAccuracyPct": 100,
+    "probesPassed": 5,
+    "probesTotal": 5,
+    "p50ContextMs": 7,
+    "p95ContextMs": 14
+  },
+  "naiveBaseline": {
+    "totalUncappedTokens": 875791,
+    "totalCapped16kTokens": 865793,
+    "avgUncappedTokensPerTurn": 8758,
+    "peakTokensPerTurn": 17980,
+    "cutoffMissesAt16k": 0
+  }
+}

@@ -18,6 +18,7 @@ const { summarizeArchivedBatch, shouldRunSummaryBatch, parseSummaryResponse } = 
 const { evaluateRetrievalGate } = require('../src/main/retrievalGate');
 const { getHookPaths, resolveHookLaunchTarget, createHookController } = require('../src/main/hookRunner');
 const { isLikelyCode, CODING_LANGUAGES } = require('../src/main/codeUtils');
+const { runHundredTurnEval } = require('./evalHarness');
 
 async function runTests() {
   const tmpFile = path.join(os.tmpdir(), `syntax-test-${Date.now()}.json`);
@@ -697,6 +698,17 @@ async function runTests() {
     assert.ok(tracePacked.contextReport.ragTraces.some((t) => t.docName === 'keep.md' && t.status === 'included'));
     assert.ok(tracePacked.contextReport.ragTraces.some((t) => t.docName === 'drop.md' && t.status === 'dropped'));
     assert.ok(tracePacked.contextReport.memoryTraces.some((t) => t.turnIndex === 2 && t.status === 'included'));
+
+    // 17. Stage 7 Automated 100-Turn Eval Harness
+    const evalSummary = await runHundredTurnEval();
+    assert.strictEqual(evalSummary.turnsEvaluated, 100);
+    assert.strictEqual(evalSummary.totalMessages, 200);
+    assert.strictEqual(evalSummary.syntaxEngine.recallAccuracyPct, 100);
+    assert.strictEqual(evalSummary.syntaxEngine.overrideAccuracyPct, 100);
+    assert.strictEqual(evalSummary.syntaxEngine.probesPassed, evalSummary.syntaxEngine.probesTotal);
+    assert.ok(evalSummary.syntaxEngine.tokensSavedPct >= 50);
+    assert.ok(evalSummary.syntaxEngine.gateSkipRatePct > 0);
+    assert.ok(evalSummary.syntaxEngine.avgCachedPrefixPct > 0);
 
     console.log('All SYNTAX store, RAG, & multi-key router tests passed!');
   } finally {

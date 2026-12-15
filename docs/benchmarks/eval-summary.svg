@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="176" viewBox="0 0 820 176">
+  <rect width="820" height="176" rx="14" fill="#0b1020" />
+  <text x="20" y="34" fill="#f8fafc" font-size="16" font-weight="700" font-family="Segoe UI, sans-serif">SYNTAX 100-Turn Hybrid Context Engine Benchmark Scorecard</text>
+  
+      <rect x="20" y="58" width="184" height="96" rx="10" fill="#111827" stroke="#1e293b" />
+      <text x="34" y="82" fill="#94a3b8" font-size="10" font-weight="700" letter-spacing="0.8" font-family="Segoe UI, sans-serif">TOKENS SAVED</text>
+      <text x="34" y="114" fill="#38bdf8" font-size="26" font-weight="800" font-family="Segoe UI, sans-serif">84.2%</text>
+      <text x="34" y="138" fill="#cbd5e1" font-size="11" font-family="Segoe UI, sans-serif">1387 avg vs 8758 naive</text>
+    
+      <rect x="218" y="58" width="184" height="96" rx="10" fill="#111827" stroke="#1e293b" />
+      <text x="232" y="82" fill="#94a3b8" font-size="10" font-weight="700" letter-spacing="0.8" font-family="Segoe UI, sans-serif">RECALL & OVERRIDES</text>
+      <text x="232" y="114" fill="#22c55e" font-size="26" font-weight="800" font-family="Segoe UI, sans-serif">100%</text>
+      <text x="232" y="138" fill="#cbd5e1" font-size="11" font-family="Segoe UI, sans-serif">5/5 probes • 100% overrides</text>
+    
+      <rect x="416" y="58" width="184" height="96" rx="10" fill="#111827" stroke="#1e293b" />
+      <text x="430" y="82" fill="#94a3b8" font-size="10" font-weight="700" letter-spacing="0.8" font-family="Segoe UI, sans-serif">CACHEABLE PREFIX</text>
+      <text x="430" y="114" fill="#a855f7" font-size="26" font-weight="800" font-family="Segoe UI, sans-serif">10.6%</text>
+      <text x="430" y="138" fill="#cbd5e1" font-size="11" font-family="Segoe UI, sans-serif">Static + batched summary prefix</text>
+    
+      <rect x="614" y="58" width="184" height="96" rx="10" fill="#111827" stroke="#1e293b" />
+      <text x="628" y="82" fill="#94a3b8" font-size="10" font-weight="700" letter-spacing="0.8" font-family="Segoe UI, sans-serif">RETRIEVAL GATE SKIP</text>
+      <text x="628" y="114" fill="#f59e0b" font-size="26" font-weight="800" font-family="Segoe UI, sans-serif">18%</text>
+      <text x="628" y="138" fill="#cbd5e1" font-size="11" font-family="Segoe UI, sans-serif">18 turns skipped (<1ms, p95 14ms)</text>
+    
+</svg>

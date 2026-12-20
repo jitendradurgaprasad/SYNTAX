@@ -20,6 +20,17 @@ function stripOuterCodeFences(text) {
   return match ? match[1].trim() : trimmed;
 }
 
+function createAbortError() {
+  const err = new Error('REQUEST_ABORTED');
+  err.name = 'AbortError';
+  err.code = 'ABORT_ERR';
+  return err;
+}
+
+function isAbortError(err, signal = null) {
+  return Boolean(signal?.aborted || err?.name === 'AbortError' || err?.code === 'ABORT_ERR' || err?.message === 'REQUEST_ABORTED');
+}
+
 class AiRouter {
   constructor(store, fetchImpl = globalThis.fetch) {
     this.store = store;
@@ -56,7 +67,8 @@ class AiRouter {
     return [...ready, ...cooling];
   }
 
-  async complete({ messages, systemPrompt = '', temperature = 0.4, preferProviders = null }) {
+  async complete({ messages, systemPrompt = '', temperature = 0.4, preferProviders = null, signal = null }) {
+    if (signal?.aborted) throw createAbortError();
     const candidates = this._getOrderedCandidateKeys(preferProviders);
     if (candidates.length === 0) {
       throw new Error('NO_API_KEYS: Please add at least one API key in SYNTAX to continue.');
@@ -64,8 +76,9 @@ class AiRouter {
 
     const errors = [];
     for (const keyEntry of candidates) {
+      if (signal?.aborted) throw createAbortError();
       try {
-        const text = await this._callProvider(keyEntry, { messages, systemPrompt, temperature });
+        const text = await this._callProvider(keyEntry, { messages, systemPrompt, temperature, signal });
         this.store.updateApiKey(keyEntry.id, {
           status: 'active',
           cooldownUntil: 0,
@@ -82,6 +95,9 @@ class AiRouter {
           }
         };
       } catch (err) {
+        if (isAbortError(err, signal)) {
+          throw createAbortError();
+        }
         const msg = err.message || 'Unknown API error';
         const isRateLimit = err.status === 429 || /rate|quota|limit|429|resource_exhausted/i.test(msg);
         const isAuthError = err.status === 401 || err.status === 403 || /invalid.*key|api key|unauthorized/i.test(msg);
@@ -147,8 +163,10 @@ class AiRouter {
     rollingSummary = '',
     activeFacts = [],
     gateOverride = null,
-    budget = {}
+    budget = {},
+    signal = null
   }) {
+    if (signal?.aborted) throw createAbortError();
     const hasMemory = !!(chatMemory && chatId && chatMemory.hasTurns(chatId));
     const gate =
       gateOverride ||
@@ -167,6 +185,7 @@ class AiRouter {
         memoryHits = [];
       }
     }
+    if (signal?.aborted) throw createAbortError();
 
     const packed = packContext({
       mode: 'chat',
@@ -183,7 +202,8 @@ class AiRouter {
     const res = await this.complete({
       systemPrompt: packed.systemPrompt,
       messages: packed.messages,
-      temperature: 0.6
+      temperature: 0.6,
+      signal
     });
     return {
       ...res,
@@ -201,8 +221,10 @@ class AiRouter {
     chatId = null,
     rollingSummary = '',
     activeFacts = [],
-    budget = {}
+    budget = {},
+    signal = null
   }) {
+    if (signal?.aborted) throw createAbortError();
     const hasDocs = !!(ragEngine && ragEngine.hasChunks());
     const hasMemory = !!(chatMemory && chatId && chatMemory.hasTurns(chatId));
     const gate = evaluateRetrievalGate({
@@ -222,7 +244,8 @@ class AiRouter {
         rollingSummary,
         activeFacts,
         gateOverride: gate,
-        budget
+        budget,
+        signal
       });
     }
 
@@ -235,15 +258,18 @@ class AiRouter {
             'Extract 3 to 6 concise search keywords or short phrases from the user query to search a local document/code knowledge base. Return ONLY the keywords separated by spaces.',
           messages: [{ role: 'user', content: message }],
           temperature: 0.1,
-          preferProviders: ['groq']
+          preferProviders: ['groq'],
+          signal
         });
         if (planRes?.text) {
           searchQueries.push(planRes.text.trim());
         }
-      } catch {
+      } catch (err) {
+        if (isAbortError(err, signal)) throw createAbortError();
         // Proceed with original message query if planning step fails
       }
     }
+    if (signal?.aborted) throw createAbortError();
 
     // Step 2: Retrieve top matching chunks from gated sources
     const hits = gate.shouldSearchDocs ? await ragEngine.search(searchQueries, 12) : [];
@@ -255,6 +281,7 @@ class AiRouter {
         memoryHits = [];
       }
     }
+    if (signal?.aborted) throw createAbortError();
 
     if ((!hits || hits.length === 0) && memoryHits.length === 0) {
       return this.chat({
@@ -266,7 +293,8 @@ class AiRouter {
         rollingSummary,
         activeFacts,
         gateOverride: gate,
-        budget
+        budget,
+        signal
       });
     }
 
@@ -287,7 +315,8 @@ class AiRouter {
     const res = await this.complete({
       systemPrompt: packed.systemPrompt,
       messages: packed.messages,
-      temperature: 0.35
+      temperature: 0.35,
+      signal
     });
     const seen = new Set();
     const sources = [];
@@ -306,11 +335,11 @@ class AiRouter {
     return { ...res, sources, contextReport: packed.contextReport };
   }
 
-  async _callProvider(keyEntry, { messages, systemPrompt, temperature }) {
+  async _callProvider(keyEntry, { messages, systemPrompt, temperature, signal = null }) {
     const { provider, key, model } = keyEntry;
 
     if (provider === 'gemini') {
-      return this._callGemini({ key, model: model || 'gemini-flash-latest', messages, systemPrompt, temperature });
+      return this._callGemini({ key, model: model || 'gemini-flash-latest', messages, systemPrompt, temperature, signal });
     }
     if (provider === 'groq') {
       return this._callOpenAICompat({
@@ -319,14 +348,16 @@ class AiRouter {
         model: model || 'qwen/qwen3.8-27b',
         messages,
         systemPrompt,
-        temperature
+        temperature,
+        signal
       });
     }
 
     throw new Error(`Unsupported provider "${provider}". Only Groq or Gemini API keys are supported.`);
   }
 
-  async _callGemini({ key, model, messages, systemPrompt, temperature }) {
+  async _callGemini({ key, model, messages, systemPrompt, temperature, signal = null }) {
+    if (signal?.aborted) throw createAbortError();
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
     const contents = messages.map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
@@ -341,11 +372,14 @@ class AiRouter {
       body.systemInstruction = { parts: [{ text: systemPrompt }] };
     }
 
-    const res = await this.fetch(url, {
+    const fetchOpts = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
-    });
+    };
+    if (signal) fetchOpts.signal = signal;
+
+    const res = await this.fetch(url, fetchOpts);
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -361,7 +395,8 @@ class AiRouter {
     return text.trim();
   }
 
-  async _callOpenAICompat({ endpoint, key, model, messages, systemPrompt, temperature }) {
+  async _callOpenAICompat({ endpoint, key, model, messages, systemPrompt, temperature, signal = null }) {
+    if (signal?.aborted) throw createAbortError();
     const apiMessages = [];
     if (systemPrompt) {
       apiMessages.push({ role: 'system', content: systemPrompt });
@@ -370,7 +405,7 @@ class AiRouter {
       apiMessages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content });
     }
 
-    const res = await this.fetch(endpoint, {
+    const fetchOpts = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -381,7 +416,10 @@ class AiRouter {
         messages: apiMessages,
         temperature
       })
-    });
+    };
+    if (signal) fetchOpts.signal = signal;
+
+    const res = await this.fetch(endpoint, fetchOpts);
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

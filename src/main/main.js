@@ -12,6 +12,7 @@ const {
   dialog
 } = require('electron');
 const path = require('path');
+const crypto = require('crypto');
 const { createHookController, getHookPaths } = require('./hookRunner');
 const { isLikelyCode, CODING_LANGUAGES } = require('./codeUtils');
 const { SyntaxStore } = require('./store');
@@ -36,6 +37,7 @@ let router;
 let ragEngine;
 let chatMemory;
 const summarizingChats = new Set();
+const activeChatRequests = new Map();
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -527,52 +529,95 @@ function registerIpc() {
     const userChat = store.appendChatMessage(chatId, { role: 'user', content: message });
     broadcastState();
 
-    if (archived.length > 0 && chatMemory) {
-      await chatMemory.syncChatTurns(userChat.id, archived);
+    // Register per-chat AbortController so switching chats stays non-blocking and Stop aborts cleanly
+    const prevEntry = activeChatRequests.get(userChat.id);
+    if (prevEntry) {
+      prevEntry.controller.abort();
     }
+    const controller = new AbortController();
+    const requestId = crypto.randomUUID();
+    activeChatRequests.set(userChat.id, { controller, requestId });
 
-    const shouldUseRag = (useRag !== undefined ? useRag : store.getSettings().ragEnabled) && ragEngine?.hasChunks();
-    const rollingSummary = existing?.rollingSummary || '';
-    const activeFacts = Array.isArray(existing?.activeFacts) ? existing.activeFacts : [];
-    const result = shouldUseRag
-      ? await router.ragAgentChat({
-          history: recent,
-          fullHistory,
-          message,
-          ragEngine,
-          chatMemory,
-          chatId: userChat.id,
-          rollingSummary,
-          activeFacts
-        })
-      : await router.chat({
-          history: recent,
-          fullHistory,
-          message,
-          chatMemory,
-          chatId: userChat.id,
-          rollingSummary,
-          activeFacts
-        });
+    try {
+      if (archived.length > 0 && chatMemory) {
+        await chatMemory.syncChatTurns(userChat.id, archived);
+      }
+      if (controller.signal.aborted) {
+        return { cancelled: true, chat: store.getChat(userChat.id) };
+      }
 
-    const updatedChat = store.appendChatMessage(userChat.id, {
-      role: 'assistant',
-      content: result.text,
-      keyLabel: result.usedKey.label,
-      provider: result.usedKey.provider,
-      model: result.usedKey.model,
-      sources: result.sources || [],
-      contextMeta: result.contextReport || null
-    });
-    broadcastState();
+      const shouldUseRag = (useRag !== undefined ? useRag : store.getSettings().ragEnabled) && ragEngine?.hasChunks();
+      const rollingSummary = existing?.rollingSummary || '';
+      const activeFacts = Array.isArray(existing?.activeFacts) ? existing.activeFacts : [];
+      const result = shouldUseRag
+        ? await router.ragAgentChat({
+            history: recent,
+            fullHistory,
+            message,
+            ragEngine,
+            chatMemory,
+            chatId: userChat.id,
+            rollingSummary,
+            activeFacts,
+            signal: controller.signal
+          })
+        : await router.chat({
+            history: recent,
+            fullHistory,
+            message,
+            chatMemory,
+            chatId: userChat.id,
+            rollingSummary,
+            activeFacts,
+            signal: controller.signal
+          });
 
-    // Update rolling summary & active facts asynchronously in batches after returning reply
-    void runBackgroundSummaryIfNeeded(userChat.id);
+      if (controller.signal.aborted) {
+        return { cancelled: true, chat: store.getChat(userChat.id) };
+      }
 
-    return { chat: updatedChat, usedKey: result.usedKey };
+      const updatedChat = store.appendChatMessage(userChat.id, {
+        role: 'assistant',
+        content: result.text,
+        keyLabel: result.usedKey.label,
+        provider: result.usedKey.provider,
+        model: result.usedKey.model,
+        sources: result.sources || [],
+        contextMeta: result.contextReport || null
+      });
+      broadcastState();
+
+      // Update rolling summary & active facts asynchronously in batches after returning reply
+      void runBackgroundSummaryIfNeeded(userChat.id);
+
+      return { chat: updatedChat, usedKey: result.usedKey };
+    } catch (err) {
+      if (controller.signal.aborted || err?.name === 'AbortError' || err?.message === 'REQUEST_ABORTED') {
+        return { cancelled: true, chat: store.getChat(userChat.id) };
+      }
+      throw err;
+    } finally {
+      const current = activeChatRequests.get(userChat.id);
+      if (current && current.requestId === requestId) {
+        activeChatRequests.delete(userChat.id);
+      }
+    }
+  });
+
+  ipcMain.handle('syntax:stopChatMessage', (_, targetChatId) => {
+    const entry = activeChatRequests.get(targetChatId);
+    if (!entry) return false;
+    entry.controller.abort();
+    activeChatRequests.delete(targetChatId);
+    return true;
   });
 
   ipcMain.handle('syntax:deleteChat', (_, id) => {
+    const active = activeChatRequests.get(id);
+    if (active) {
+      active.controller.abort();
+      activeChatRequests.delete(id);
+    }
     store.deleteChat(id);
     if (chatMemory) {
       chatMemory.deleteChat(id);

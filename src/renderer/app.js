@@ -10,9 +10,7 @@ let appState = {
 let currentView = 'chat';
 let activeChatId = null;
 let activeDocId = null;
-let isSendingChat = false;
-let pendingChatId = null;
-let pendingBaselineMsgCount = 0;
+const pendingChats = new Map(); // chatId -> { baselineMsgCount, requestToken }
 let editingKeyId = null;
 let toastTimer = null;
 let animatingMessageId = null;
@@ -267,6 +265,24 @@ function renderStatusPill() {
   }
 }
 
+function syncChatActionButton() {
+  const btn = $('sendChatBtn');
+  if (!btn) return;
+  const isPending = Boolean(activeChatId && pendingChats.has(activeChatId));
+  if (isPending) {
+    btn.className = 'btn btn-stop';
+    btn.disabled = false;
+    btn.title = 'Stop current response and send a new prompt';
+    btn.innerHTML =
+      '<span class="stop-btn-icon" aria-hidden="true"><span class="stop-ring"></span><span class="stop-square"></span></span><span>Stop</span>';
+  } else {
+    btn.className = 'btn btn-primary';
+    btn.disabled = false;
+    btn.title = 'Send message (Enter)';
+    btn.textContent = 'Send';
+  }
+}
+
 function renderChats() {
   const list = $('chatList');
   list.innerHTML = '';
@@ -279,9 +295,13 @@ function renderChats() {
     }
     for (const chat of appState.chats) {
       const item = document.createElement('div');
+      const isPending = pendingChats.has(chat.id);
       item.className = `list-item ${chat.id === activeChatId ? 'active' : ''}`;
       item.innerHTML = `
-        <span class="list-item-title"></span>
+        <span class="list-item-title-wrap">
+          ${isPending ? '<span class="chat-pending-dot" title="Generating response…"></span>' : ''}
+          <span class="list-item-title"></span>
+        </span>
         <button class="icon-btn" title="Delete chat">✕</button>
       `;
       item.querySelector('.list-item-title').textContent = chat.title || 'New Chat';
@@ -291,6 +311,7 @@ function renderChats() {
         renderChats();
       });
       item.querySelector('.icon-btn').addEventListener('click', async () => {
+        pendingChats.delete(chat.id);
         await window.syntaxAPI.deleteChat(chat.id);
         if (activeChatId === chat.id) activeChatId = null;
       });
@@ -298,6 +319,7 @@ function renderChats() {
     }
   }
 
+  syncChatActionButton();
   renderActiveChatMessages();
 }
 
@@ -658,26 +680,27 @@ function renderActiveChatMessages() {
   const chat = appState.chats.find((c) => c.id === activeChatId);
   box.innerHTML = '';
 
-  const isTargetPending = isSendingChat && (!pendingChatId || pendingChatId === (chat?.id || activeChatId));
+  const targetId = chat?.id || activeChatId;
+  const pendingEntry = targetId ? pendingChats.get(targetId) : null;
   const msgs = Array.isArray(chat?.messages) ? chat.messages : [];
   const latestMsg = msgs[msgs.length - 1];
   if (
-    isTargetPending &&
-    pendingBaselineMsgCount > 0 &&
-    msgs.length > pendingBaselineMsgCount &&
+    pendingEntry &&
+    pendingEntry.baselineMsgCount > 0 &&
+    msgs.length > pendingEntry.baselineMsgCount &&
     latestMsg?.role === 'assistant'
   ) {
-    isSendingChat = false;
-    pendingChatId = null;
-    pendingBaselineMsgCount = 0;
-    if ($('sendChatBtn')) $('sendChatBtn').disabled = false;
+    pendingChats.delete(targetId);
+    syncChatActionButton();
     if (!animatingMessageId && latestMsg.id) {
       animatingMessageId = latestMsg.id;
     }
   }
 
+  const stillPending = Boolean(targetId && pendingChats.has(targetId));
+
   if (!chat || msgs.length === 0) {
-    if (!(isSendingChat && (!pendingChatId || pendingChatId === activeChatId))) {
+    if (!stillPending) {
       box.innerHTML = `
         <div class="muted" style="margin:auto; text-align:center;">
           Start a conversation with SYNTAX AI. Press <span class="kbd">Ctrl+Shift+Alt</span> anytime on your desktop for a fresh chat.
@@ -739,15 +762,27 @@ function renderActiveChatMessages() {
     box.appendChild(el);
   }
 
-  if (isSendingChat && (!pendingChatId || pendingChatId === activeChatId)) {
+  if (stillPending) {
     box.appendChild(createKurtosisLoaderEl('SYNTAX is thinking…'));
   }
 
   box.scrollTop = box.scrollHeight;
 }
 
+async function handleStopChat(targetChatId = activeChatId) {
+  if (!targetChatId || !pendingChats.has(targetChatId)) return false;
+  pendingChats.delete(targetChatId);
+  renderChats();
+  $('chatInput')?.focus();
+  try {
+    await window.syntaxAPI.stopChatMessage(targetChatId);
+  } catch {
+    // Ignore stop errors if the request already completed
+  }
+  return true;
+}
+
 async function handleSendChat() {
-  if (isSendingChat) return;
   const input = $('chatInput');
   const text = input.value.trim();
   if (!text) return;
@@ -757,46 +792,63 @@ async function handleSendChat() {
     return;
   }
 
-  isSendingChat = true;
-  $('sendChatBtn').disabled = true;
+  // If this chat currently has a stalled request, stop it cleanly before sending the new prompt
+  if (activeChatId && pendingChats.has(activeChatId)) {
+    await handleStopChat(activeChatId);
+  }
+
   input.value = '';
   input.style.height = 'auto';
 
+  let targetChatId = activeChatId;
+  const requestToken = Symbol('chatRequest');
+
   try {
-    if (!activeChatId) {
+    if (!targetChatId) {
       const created = await window.syntaxAPI.createChat();
-      activeChatId = created.id;
+      targetChatId = created.id;
+      activeChatId = targetChatId;
     }
-    pendingChatId = activeChatId;
-    const existingChat = appState.chats.find((c) => c.id === activeChatId);
-    pendingBaselineMsgCount = (existingChat?.messages?.length || 0) + 1;
-    renderActiveChatMessages();
+    const existingChat = appState.chats.find((c) => c.id === targetChatId);
+    pendingChats.set(targetChatId, {
+      baselineMsgCount: (existingChat?.messages?.length || 0) + 1,
+      requestToken
+    });
+    renderChats();
 
     const res = await window.syntaxAPI.sendChatMessage({
-      chatId: activeChatId,
+      chatId: targetChatId,
       message: text,
       useRag: appState.settings?.ragEnabled !== false
     });
+
+    if (res?.cancelled) {
+      return;
+    }
+
     if (res?.chat) {
-      activeChatId = res.chat.id;
       const idx = appState.chats.findIndex((c) => c.id === res.chat.id);
       if (idx >= 0) appState.chats[idx] = res.chat;
       else appState.chats.unshift(res.chat);
+
+      const entry = pendingChats.get(targetChatId);
       const lastMsg = res.chat.messages[res.chat.messages.length - 1];
-      if (isSendingChat && lastMsg && lastMsg.role === 'assistant') {
+      if (entry && entry.requestToken === requestToken && lastMsg && lastMsg.role === 'assistant') {
         animatingMessageId = lastMsg.id;
       }
     }
   } catch (err) {
-    showToast(err.message || 'Failed to get AI response.', 'error');
+    const entry = targetChatId ? pendingChats.get(targetChatId) : null;
+    if (entry && entry.requestToken === requestToken) {
+      showToast(err.message || 'Failed to get AI response.', 'error');
+    }
   } finally {
-    const needsRender = isSendingChat;
-    isSendingChat = false;
-    pendingChatId = null;
-    pendingBaselineMsgCount = 0;
-    $('sendChatBtn').disabled = false;
-    if (needsRender) {
+    const entry = targetChatId ? pendingChats.get(targetChatId) : null;
+    if (entry && entry.requestToken === requestToken) {
+      pendingChats.delete(targetChatId);
       renderChats();
+    } else {
+      syncChatActionButton();
     }
     input.focus();
   }
@@ -1295,7 +1347,13 @@ $('newChatBtn').addEventListener('click', async () => {
   $('chatInput').focus();
 });
 
-$('sendChatBtn').addEventListener('click', handleSendChat);
+$('sendChatBtn').addEventListener('click', () => {
+  if (activeChatId && pendingChats.has(activeChatId)) {
+    handleStopChat(activeChatId);
+  } else {
+    handleSendChat();
+  }
+});
 $('chatInput').addEventListener('input', () => {
   const el = $('chatInput');
   el.style.height = 'auto';

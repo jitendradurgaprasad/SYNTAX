@@ -287,11 +287,28 @@ html, body {
   box-shadow: var(--shadow-sm);
 }
 
+.list-item-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
 .list-item-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
+}
+
+.chat-pending-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-2);
+  flex-shrink: 0;
+  animation: statusPulse 1.4s ease-out infinite;
 }
 
 .icon-btn {
@@ -355,6 +372,55 @@ html, body {
   background-position: 100% 50%;
   box-shadow: 0 8px 24px rgba(99, 102, 241, 0.42);
   transform: translateY(-1px);
+}
+
+.btn-stop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.16), rgba(249, 115, 22, 0.16));
+  border: 1px solid rgba(239, 68, 68, 0.48);
+  color: var(--danger);
+  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.16);
+}
+
+.btn-stop:hover:not(:disabled) {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  border-color: transparent;
+  color: #fff;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(239, 68, 68, 0.35);
+}
+
+.stop-btn-icon {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.stop-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  opacity: 0.85;
+  animation: stopSpin 0.9s linear infinite;
+}
+
+.stop-square {
+  width: 6px;
+  height: 6px;
+  border-radius: 1.5px;
+  background: currentColor;
+}
+
+@keyframes stopSpin {
+  to { transform: rotate(360deg); }
 }
 
 .btn-sm {

@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('syntaxAPI', {
   // Chats
   createChat: () => ipcRenderer.invoke('syntax:createChat'),
   sendChatMessage: (payload) => ipcRenderer.invoke('syntax:sendChatMessage', payload),
+  stopChatMessage: (chatId) => ipcRenderer.invoke('syntax:stopChatMessage', chatId),
   deleteChat: (id) => ipcRenderer.invoke('syntax:deleteChat', id),
 
   // Documents

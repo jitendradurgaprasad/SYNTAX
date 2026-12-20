@@ -710,6 +710,42 @@ async function runTests() {
     assert.ok(evalSummary.syntaxEngine.gateSkipRatePct > 0);
     assert.ok(evalSummary.syntaxEngine.avgCachedPrefixPct > 0);
 
+    // 18. Request cancellation via AbortController does not burn key cooldowns or fail over
+    const cancelStore = new SyntaxStore(tmpFile + '.cancel.json');
+    try {
+      const kA = cancelStore.addApiKey({ label: 'Cancel Key A', key: 'gsk_cancel_a' });
+      cancelStore.addApiKey({ label: 'Cancel Key B', key: 'gsk_cancel_b' });
+      let fetchCalls = 0;
+      const cancelRouter = new AiRouter(cancelStore, (_, opts) => {
+        fetchCalls += 1;
+        return new Promise((__, reject) => {
+          opts?.signal?.addEventListener('abort', () => {
+            const err = new Error('The operation was aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        });
+      });
+      const ac = new AbortController();
+      setTimeout(() => ac.abort(), 15);
+      let caughtAbort = null;
+      try {
+        await cancelRouter.complete({
+          messages: [{ role: 'user', content: 'hello' }],
+          signal: ac.signal
+        });
+      } catch (err) {
+        caughtAbort = err;
+      }
+      assert.ok(caughtAbort && caughtAbort.name === 'AbortError');
+      assert.strictEqual(fetchCalls, 1);
+      const refreshedA = cancelStore.getRawApiKeys().find((x) => x.id === kA.id);
+      assert.strictEqual(refreshedA.status, 'ready');
+      assert.strictEqual(refreshedA.cooldownUntil, 0);
+    } finally {
+      if (fs.existsSync(tmpFile + '.cancel.json')) fs.unlinkSync(tmpFile + '.cancel.json');
+    }
+
     console.log('All SYNTAX store, RAG, & multi-key router tests passed!');
   } finally {
     if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);

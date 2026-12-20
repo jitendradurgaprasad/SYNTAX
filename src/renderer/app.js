@@ -11,6 +11,8 @@ let currentView = 'chat';
 let activeChatId = null;
 let activeDocId = null;
 let isSendingChat = false;
+let pendingChatId = null;
+let pendingBaselineMsgCount = 0;
 let editingKeyId = null;
 let toastTimer = null;
 let animatingMessageId = null;
@@ -28,6 +30,50 @@ const PROVIDER_MODELS = {
     'gemini-pro-latest',
     'gemini-2.5-flash'
   ]
+};
+
+const MODEL_DESCRIPTIONS = {
+  'qwen/qwen3.8-27b': 'Recommended Groq default — fast, accurate coding, syntax fixes, and language conversion.',
+  'openai/gpt-oss-120b': 'Best for deep multi-file code analysis and complex architecture reasoning.',
+  'openai/gpt-oss-20b': 'Ultra-low latency for instant quick rewrites and lightweight chat.',
+  'llama-3.3-70b-versatile': 'Balanced general-purpose writing, summarizing, and everyday chat.',
+  'gemini-flash-latest': 'Recommended Gemini default — fast responses, huge context window, plus Hybrid RAG embeddings.',
+  'gemini-3.8-flash': 'Next-gen fast reasoning & multi-step document Q&A.',
+  'gemini-3.7-flash': 'Fast, reliable chat and structured document extraction.',
+  'gemini-4-hydrogen': 'Lightweight fast tier for quick turns.',
+  'gemini-4-neon': 'High-throughput balanced tier.',
+  'gemini-pro-latest': 'Heaviest reasoning model for dense research & tricky debugging.',
+  'gemini-2.5-flash': 'Stable fallback model for general chat and summarization.',
+  __custom__: 'Enter any exact model ID supported by your selected provider.'
+};
+
+const KEY_GUIDE_TABS = {
+  groq: {
+    steps: [
+      'Open console.groq.com/keys and sign in (free account, no credit card needed).',
+      'Click "API Keys" in the left menu, then click "+ Create API Key".',
+      'Name your key (e.g. "SYNTAX-Key-1"), click Submit, and copy the secret starting with gsk_...',
+      'Paste into SYNTAX and pick qwen/qwen3.8-27b (Recommended) or openai/gpt-oss-120b.',
+      'Collecting multiple keys: repeat "+ Create API Key" for extra keys (or teammates/accounts) so SYNTAX rotates automatically when free-tier limits hit.'
+    ],
+    img: '../assets/manual/groq-key-guide.svg',
+    alt: 'Virtual screenshot showing how to create a Groq API key',
+    ctaLabel: 'Open Groq Console (Get gsk_... Key) ↗',
+    ctaUrl: 'https://console.groq.com/keys'
+  },
+  gemini: {
+    steps: [
+      'Open aistudio.google.com/apikey and sign in with your personal Google / Gmail account.',
+      'Click "Get API key" on the left panel, then click "+ Create API key".',
+      'Choose "Create API key in new project" and copy the generated key starting with AIza...',
+      'Paste into SYNTAX and select gemini-flash-latest (Recommended) or gemini-pro-latest.',
+      'Bonus: adding even 1 Gemini key also enables vector embeddings for Hybrid RAG PDF search.'
+    ],
+    img: '../assets/manual/gemini-key-guide.svg',
+    alt: 'Virtual screenshot showing how to create a Google Gemini API key',
+    ctaLabel: 'Open Google AI Studio (Get AIza... Key) ↗',
+    ctaUrl: 'https://aistudio.google.com/apikey'
+  }
 };
 
 const $ = (id) => document.getElementById(id);
@@ -50,8 +96,8 @@ function detectProviderClient(rawKey) {
   return 'gemini';
 }
 
-function populateModelSelect(selectEl, provider, currentModel = '') {
-  const resolved = provider === 'auto' ? detectProviderClient($('newKeyValue')?.value || '') : provider;
+function populateModelSelect(selectEl, provider, currentModel = '', keyInputEl = $('newKeyValue')) {
+  const resolved = provider === 'auto' ? detectProviderClient(keyInputEl?.value || '') : provider;
   const models = PROVIDER_MODELS[resolved] || PROVIDER_MODELS.gemini;
   selectEl.innerHTML = '';
 
@@ -73,6 +119,121 @@ function populateModelSelect(selectEl, provider, currentModel = '') {
   } else {
     selectEl.value = models[0];
   }
+}
+
+function getModelHintText(provider, modelValue, keyValue = '') {
+  const resolved = provider === 'auto' ? detectProviderClient(keyValue) : provider;
+  const desc = MODEL_DESCRIPTIONS[modelValue] || `Custom model on ${resolved.toUpperCase()}.`;
+  const tag = resolved === 'groq' ? 'Groq' : 'Gemini';
+  return `${tag} (${modelValue === '__custom__' ? 'Custom' : modelValue}): ${desc}`;
+}
+
+function wireModelPicker({ providerEl, keyEl, modelEl, customEl, hintEl }) {
+  if (!providerEl || !modelEl) return () => {};
+  const syncHint = () => {
+    if (customEl) {
+      customEl.style.display = modelEl.value === '__custom__' ? 'block' : 'none';
+    }
+    if (hintEl) {
+      hintEl.textContent = getModelHintText(providerEl.value, modelEl.value, keyEl?.value || '');
+    }
+  };
+  const syncAll = () => {
+    populateModelSelect(modelEl, providerEl.value, '', keyEl);
+    syncHint();
+  };
+
+  providerEl.addEventListener('change', syncAll);
+  keyEl?.addEventListener('input', () => {
+    if (providerEl.value === 'auto') syncAll();
+    else syncHint();
+  });
+  modelEl.addEventListener('change', syncHint);
+  syncAll();
+  return syncAll;
+}
+
+function renderKeyGuideSection(container, { title = 'Step-by-Step: How to Collect Keys & Pick a Model' } = {}) {
+  if (!container) return;
+  let activeTab = 'groq';
+
+  const card = document.createElement('div');
+  card.className = 'guide-card';
+  card.innerHTML = `
+    <div class="guide-header">
+      <div>
+        <h3 style="margin:0 0 2px; font-size:15px;">${escapeHtml(title)}</h3>
+        <div class="muted" style="font-size:12px;">Follow the virtual screenshots or flow map below to create keys, pick a model, and rotate multiple keys.</div>
+      </div>
+      <div class="guide-tabs" role="tablist">
+        <button type="button" class="guide-tab-btn active" data-tab="groq">1. Groq Key (gsk_)</button>
+        <button type="button" class="guide-tab-btn" data-tab="gemini">2. Gemini Key (AIza)</button>
+        <button type="button" class="guide-tab-btn" data-tab="flow">3. Flow Map &amp; Models</button>
+      </div>
+    </div>
+    <div class="guide-body"></div>
+  `;
+
+  const bodyEl = card.querySelector('.guide-body');
+  const renderTab = (tab) => {
+    activeTab = tab;
+    card.querySelectorAll('.guide-tab-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+
+    if (tab === 'flow') {
+      bodyEl.innerHTML = `
+        <div class="guide-shot-wrap">
+          <img class="guide-shot" src="../assets/manual/key-model-flow.svg" alt="API Key Collection and Model Selection Flow Map" />
+        </div>
+        <div class="model-cheat-grid">
+          <div class="model-cheat-card">
+            <strong>Best for Speed &amp; Coding (Groq)</strong>
+            Use <code>qwen/qwen3.8-27b</code> (recommended default) or <code>openai/gpt-oss-120b</code> for deep code conversions.
+          </div>
+          <div class="model-cheat-card">
+            <strong>Best for Long PDFs &amp; Hybrid RAG (Gemini)</strong>
+            Use <code>gemini-flash-latest</code> for large PDFs and vector embeddings, or <code>gemini-pro-latest</code> for heavy reasoning.
+          </div>
+          <div class="model-cheat-card">
+            <strong>Why Add Multiple Keys?</strong>
+            Free-tier keys have per-minute limits. Collecting 2–4 individual keys lets SYNTAX rotate evenly and auto-failover without pausing.
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const cfg = KEY_GUIDE_TABS[tab];
+    const stepsHtml = cfg.steps
+      .map((txt, i) => `<li class="guide-step"><span class="guide-step-num">${i + 1}</span><span>${escapeHtml(txt)}</span></li>`)
+      .join('');
+
+    bodyEl.innerHTML = `
+      <div class="guide-split">
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <ol class="guide-steps">${stepsHtml}</ol>
+          <div>
+            <button type="button" class="btn btn-primary btn-sm guide-ext-btn">${escapeHtml(cfg.ctaLabel)}</button>
+          </div>
+        </div>
+        <div class="guide-shot-wrap">
+          <img class="guide-shot" src="${cfg.img}" alt="${escapeHtml(cfg.alt)}" />
+        </div>
+      </div>
+    `;
+    bodyEl.querySelector('.guide-ext-btn')?.addEventListener('click', () => {
+      window.syntaxAPI.openExternal(cfg.ctaUrl);
+    });
+  };
+
+  card.querySelectorAll('.guide-tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => renderTab(btn.dataset.tab));
+  });
+
+  container.innerHTML = '';
+  container.appendChild(card);
+  renderTab(activeTab);
 }
 
 function setView(viewName) {
@@ -497,21 +658,41 @@ function renderActiveChatMessages() {
   const chat = appState.chats.find((c) => c.id === activeChatId);
   box.innerHTML = '';
 
-  if (!chat || chat.messages.length === 0) {
-    box.innerHTML = `
-      <div class="muted" style="margin:auto; text-align:center;">
-        Start a conversation with SYNTAX AI. Press <span class="kbd">Ctrl+Shift+Alt</span> anytime on your desktop for a fresh chat.
-      </div>
-    `;
-    return;
+  const isTargetPending = isSendingChat && (!pendingChatId || pendingChatId === (chat?.id || activeChatId));
+  const msgs = Array.isArray(chat?.messages) ? chat.messages : [];
+  const latestMsg = msgs[msgs.length - 1];
+  if (
+    isTargetPending &&
+    pendingBaselineMsgCount > 0 &&
+    msgs.length > pendingBaselineMsgCount &&
+    latestMsg?.role === 'assistant'
+  ) {
+    isSendingChat = false;
+    pendingChatId = null;
+    pendingBaselineMsgCount = 0;
+    if ($('sendChatBtn')) $('sendChatBtn').disabled = false;
+    if (!animatingMessageId && latestMsg.id) {
+      animatingMessageId = latestMsg.id;
+    }
   }
 
-  const memBanner = createSessionMemoryBanner(chat);
+  if (!chat || msgs.length === 0) {
+    if (!(isSendingChat && (!pendingChatId || pendingChatId === activeChatId))) {
+      box.innerHTML = `
+        <div class="muted" style="margin:auto; text-align:center;">
+          Start a conversation with SYNTAX AI. Press <span class="kbd">Ctrl+Shift+Alt</span> anytime on your desktop for a fresh chat.
+        </div>
+      `;
+      return;
+    }
+  }
+
+  const memBanner = chat ? createSessionMemoryBanner(chat) : null;
   if (memBanner) {
     box.appendChild(memBanner);
   }
 
-  for (const m of chat.messages) {
+  for (const m of msgs) {
     const el = document.createElement('div');
     el.className = `msg ${m.role === 'user' ? 'user' : 'assistant'}`;
     if (m.role === 'user') {
@@ -558,7 +739,7 @@ function renderActiveChatMessages() {
     box.appendChild(el);
   }
 
-  if (isSendingChat) {
+  if (isSendingChat && (!pendingChatId || pendingChatId === activeChatId)) {
     box.appendChild(createKurtosisLoaderEl('SYNTAX is thinking…'));
   }
 
@@ -579,28 +760,44 @@ async function handleSendChat() {
   isSendingChat = true;
   $('sendChatBtn').disabled = true;
   input.value = '';
-  renderActiveChatMessages();
+  input.style.height = 'auto';
 
   try {
     if (!activeChatId) {
       const created = await window.syntaxAPI.createChat();
       activeChatId = created.id;
     }
+    pendingChatId = activeChatId;
+    const existingChat = appState.chats.find((c) => c.id === activeChatId);
+    pendingBaselineMsgCount = (existingChat?.messages?.length || 0) + 1;
+    renderActiveChatMessages();
+
     const res = await window.syntaxAPI.sendChatMessage({
       chatId: activeChatId,
       message: text,
       useRag: appState.settings?.ragEnabled !== false
     });
-    activeChatId = res.chat.id;
-    const lastMsg = res.chat.messages[res.chat.messages.length - 1];
-    if (lastMsg && lastMsg.role === 'assistant') {
-      animatingMessageId = lastMsg.id;
+    if (res?.chat) {
+      activeChatId = res.chat.id;
+      const idx = appState.chats.findIndex((c) => c.id === res.chat.id);
+      if (idx >= 0) appState.chats[idx] = res.chat;
+      else appState.chats.unshift(res.chat);
+      const lastMsg = res.chat.messages[res.chat.messages.length - 1];
+      if (isSendingChat && lastMsg && lastMsg.role === 'assistant') {
+        animatingMessageId = lastMsg.id;
+      }
     }
   } catch (err) {
     showToast(err.message || 'Failed to get AI response.', 'error');
   } finally {
+    const needsRender = isSendingChat;
     isSendingChat = false;
+    pendingChatId = null;
+    pendingBaselineMsgCount = 0;
     $('sendChatBtn').disabled = false;
+    if (needsRender) {
+      renderChats();
+    }
     input.focus();
   }
 }
@@ -1062,17 +1259,29 @@ document.querySelectorAll('.external-link').forEach((btn) => {
   });
 });
 
+const syncGateModelOptions = wireModelPicker({
+  providerEl: $('gateProviderSelect'),
+  keyEl: $('gateKeyInput'),
+  modelEl: $('gateModelSelect'),
+  customEl: $('gateModelCustom'),
+  hintEl: $('gateModelHint')
+});
+
 $('gateAddBtn').addEventListener('click', async () => {
   const key = $('gateKeyInput').value.trim();
   const provider = $('gateProviderSelect').value;
   const label = $('gateLabelInput').value.trim();
+  const selModel = $('gateModelSelect')?.value || '';
+  const model = selModel === '__custom__' ? ($('gateModelCustom')?.value.trim() || '') : selModel;
   const errEl = $('gateError');
   errEl.style.display = 'none';
 
   try {
-    await window.syntaxAPI.addApiKey({ key, provider, label });
+    await window.syntaxAPI.addApiKey({ key, provider, label, model });
     $('gateKeyInput').value = '';
     $('gateLabelInput').value = '';
+    if ($('gateModelCustom')) $('gateModelCustom').value = '';
+    syncGateModelOptions();
   } catch (err) {
     errEl.textContent = err.message;
     errEl.style.display = 'block';
@@ -1087,6 +1296,11 @@ $('newChatBtn').addEventListener('click', async () => {
 });
 
 $('sendChatBtn').addEventListener('click', handleSendChat);
+$('chatInput').addEventListener('input', () => {
+  const el = $('chatInput');
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight, 148)}px`;
+});
 $('chatInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
@@ -1131,22 +1345,27 @@ $('docCustomRunBtn').addEventListener('click', () => {
   runDocAiTransform('custom', inst);
 });
 
-function syncAddKeyModelOptions() {
-  const provider = $('newKeyProvider').value;
-  populateModelSelect($('newKeyModelSelect'), provider, '');
-  $('newKeyModelCustom').style.display = $('newKeyModelSelect').value === '__custom__' ? 'block' : 'none';
-}
+const syncAddKeyModelOptions = wireModelPicker({
+  providerEl: $('newKeyProvider'),
+  keyEl: $('newKeyValue'),
+  modelEl: $('newKeyModelSelect'),
+  customEl: $('newKeyModelCustom'),
+  hintEl: $('newKeyModelHint')
+});
 
-$('newKeyProvider').addEventListener('change', syncAddKeyModelOptions);
-$('newKeyValue').addEventListener('input', () => {
-  if ($('newKeyProvider').value === 'auto') {
-    syncAddKeyModelOptions();
-  }
+$('toggleKeysGuideBtn')?.addEventListener('click', () => {
+  const host = $('keysGuideHost');
+  if (!host) return;
+  const opening = host.style.display === 'none';
+  host.style.display = opening ? 'block' : 'none';
+  $('toggleKeysGuideBtn').textContent = opening
+    ? 'Hide Key & Model Guide ▴'
+    : 'How to Get Keys & Choose Models ▾';
 });
-$('newKeyModelSelect').addEventListener('change', () => {
-  $('newKeyModelCustom').style.display = $('newKeyModelSelect').value === '__custom__' ? 'block' : 'none';
-});
-syncAddKeyModelOptions();
+
+renderKeyGuideSection($('gateGuideHost'), { title: 'How to Create Your First Key & Pick a Model' });
+renderKeyGuideSection($('keysGuideHost'), { title: 'Key Collection Procedure, Model Guide & Flow Map' });
+renderKeyGuideSection($('manualGuideHost'), { title: 'Visual Step-by-Step Key & Model Guide' });
 
 $('addKeyBtn').addEventListener('click', async () => {
   const key = $('newKeyValue').value.trim();

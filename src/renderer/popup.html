@@ -55,20 +55,25 @@
       width: 372px;
       max-height: 422px;
       margin: 4px;
-      background: #101524;
-      border: 1px solid rgba(124, 92, 255, 0.55);
-      border-radius: 14px;
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+      background: linear-gradient(180deg, #131a2e, #0d1221);
+      border: 1px solid rgba(124, 92, 255, 0.35);
+      border-radius: 18px;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
       overflow: hidden;
     }
     .panel.open {
       display: flex;
+      animation: panelPop 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes panelPop {
+      from { opacity: 0; transform: translateY(4px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
     .panel-header {
-      padding: 10px 14px;
-      background: #161c30;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      padding: 11px 14px;
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.14), rgba(14, 165, 233, 0.08));
+      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -115,19 +120,20 @@
       gap: 8px;
       width: 100%;
       padding: 9px 12px;
-      background: #161c30;
-      border: 1px solid rgba(148, 163, 184, 0.12);
-      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.015));
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      border-radius: 12px;
       color: #eef2ff;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       text-align: left;
-      transition: background 0.12s, opacity 0.12s;
+      transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease;
     }
     .opt-btn:hover:not(:disabled) {
-      background: #1f2744;
-      border-color: rgba(124, 92, 255, 0.5);
+      background: linear-gradient(135deg, rgba(124, 92, 255, 0.2), rgba(56, 189, 248, 0.12));
+      border-color: rgba(124, 92, 255, 0.45);
+      transform: translateX(2px);
     }
     .opt-btn:disabled {
       opacity: 0.45;
@@ -192,20 +198,21 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 10px;
-      background: #161c30;
-      border: 1px solid rgba(148, 163, 184, 0.14);
-      border-radius: 8px;
+      padding: 8px 11px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      border-radius: 11px;
       color: #eef2ff;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       text-align: left;
-      transition: background 0.12s, border-color 0.12s;
+      transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease;
     }
     .lang-btn:hover {
-      background: #1f2744;
-      border-color: rgba(56, 189, 248, 0.65);
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(124, 92, 255, 0.14));
+      border-color: rgba(56, 189, 248, 0.55);
+      transform: translateY(-1px);
     }
     .lang-arrow {
       color: #38bdf8;
@@ -232,15 +239,17 @@
     .input:focus { border-color: #7c5cff; }
 
     .btn-primary {
-      background: linear-gradient(135deg, #7c5cff, #5b3df5);
+      background: linear-gradient(135deg, #6366f1 0%, #7c3aed 55%, #0284c7 100%);
       border: none;
       color: #fff;
-      border-radius: 8px;
-      padding: 8px 12px;
+      border-radius: 999px;
+      padding: 8px 14px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
+      transition: transform 0.14s ease, filter 0.14s ease;
     }
+    .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.08); }
 
     .result-box {
       display: none;
@@ -270,16 +279,17 @@
     }
 
     .btn-sm {
-      background: #161c30;
-      border: 1px solid rgba(148, 163, 184, 0.18);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(148, 163, 184, 0.14);
       color: #eef2ff;
-      border-radius: 8px;
-      padding: 6px 10px;
+      border-radius: 999px;
+      padding: 6px 12px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
+      transition: background 0.14s ease, transform 0.12s ease;
     }
-    .btn-sm:hover { background: #212a46; }
+    .btn-sm:hover { background: rgba(255, 255, 255, 0.12); transform: translateY(-1px); }
 
     .kurtosis-wrap {
       display: flex;

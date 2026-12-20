@@ -43,19 +43,26 @@
             Only Groq or Gemini API keys are currently supported—you can add multiple keys from both so SYNTAX rotates them automatically without interruption.
           </p>
           <div style="display:flex; flex-direction:column; gap:10px;">
-            <input id="gateKeyInput" class="input" type="password" placeholder="Paste Groq (gsk_...) or Gemini (AIza...) API key" />
+            <div class="grid-2">
+              <input id="gateKeyInput" class="input" type="password" placeholder="Paste Groq (gsk_...) or Gemini (AIza...) API key" />
+              <input id="gateLabelInput" class="input" type="text" placeholder="Label (optional, e.g. Groq Key 1)" />
+            </div>
             <div class="grid-2">
               <select id="gateProviderSelect" class="select">
                 <option value="auto">Auto-detect Provider</option>
                 <option value="groq">Groq (Free Tier)</option>
                 <option value="gemini">Google Gemini</option>
               </select>
-              <input id="gateLabelInput" class="input" type="text" placeholder="Label (optional)" />
+              <select id="gateModelSelect" class="select"></select>
             </div>
+            <input id="gateModelCustom" class="input" type="text" placeholder="Enter custom model ID" style="display:none;" />
+            <div id="gateModelHint" class="model-hint"></div>
             <button id="gateAddBtn" class="btn btn-primary">Unlock SYNTAX</button>
             <div id="gateError" class="muted" style="color: var(--danger); display:none;"></div>
           </div>
         </div>
+
+        <div id="gateGuideHost" class="manual-section"></div>
 
         <div class="manual-section">
           <h3 class="manual-heading">User Manual — How to Use SYNTAX</h3>
@@ -234,11 +241,15 @@
                 <select id="newKeyModelSelect" class="select"></select>
               </div>
               <input id="newKeyModelCustom" class="input" type="text" placeholder="Enter custom model ID" style="display:none;" />
-              <div>
+              <div id="newKeyModelHint" class="model-hint"></div>
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                 <button id="addKeyBtn" class="btn btn-primary">Add API Key</button>
+                <button id="toggleKeysGuideBtn" class="btn btn-sm" type="button">How to Get Keys &amp; Choose Models ▾</button>
               </div>
             </div>
           </div>
+
+          <div id="keysGuideHost" style="display:none; margin-bottom:18px;"></div>
 
           <div class="card">
             <h3>Configured Keys (<span id="keyCount">0</span>)</h3>
@@ -310,36 +321,11 @@
           </div>
 
           <div class="card">
-            <h3>1. How to Get API Keys (Groq &amp; Gemini Only)</h3>
+            <h3>1. How to Collect Individual API Keys, Select Models &amp; Rotation Flow</h3>
             <p class="muted" style="margin-bottom:14px;">
-              Only <strong>Groq</strong> or <strong>Gemini</strong> API keys can be used in SYNTAX. Add keys from either or both sources—SYNTAX prioritizes Groq for instant syntax &amp; coding replies and rotates across your enabled keys automatically.
+              Only <strong>Groq</strong> (<code>gsk_...</code>) or <strong>Gemini</strong> (<code>AIza...</code>) API keys can be used in SYNTAX. Add multiple individual keys from either or both—SYNTAX prioritizes Groq for instant syntax &amp; coding replies and rotates across all enabled keys automatically.
             </p>
-
-            <div class="manual-grid" style="margin-top:0;">
-              <div class="key-row" style="flex-direction:column; align-items:flex-start; gap:8px; margin-top:0;">
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <strong>Groq Cloud</strong>
-                  <span class="badge">gsk_...</span>
-                  <span class="badge active">Fast Free Tier</span>
-                </div>
-                <div class="muted">
-                  Create a free Groq account and generate an API key—no credit card required. Prioritized for instant syntax &amp; coding replies with <code>qwen/qwen3.8-27b</code>.
-                </div>
-                <button class="btn btn-primary btn-sm external-link" data-url="https://console.groq.com/keys">Get Groq API Key ↗</button>
-              </div>
-
-              <div class="key-row" style="flex-direction:column; align-items:flex-start; gap:8px; margin-top:0;">
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <strong>Google Gemini</strong>
-                  <span class="badge">AIza...</span>
-                  <span class="badge active">Free Tier</span>
-                </div>
-                <div class="muted">
-                  Sign in with a personal Gmail account, click <strong>Create API key</strong>, and choose <strong>Create API key in new project</strong>. Default model: <code>gemini-flash-latest</code>.
-                </div>
-                <button class="btn btn-primary btn-sm external-link" data-url="https://aistudio.google.com/apikey">Get Gemini API Key ↗</button>
-              </div>
-            </div>
+            <div id="manualGuideHost"></div>
           </div>
 
           <div class="card">

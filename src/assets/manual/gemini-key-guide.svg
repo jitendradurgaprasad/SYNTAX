@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif">
+  <defs>
+    <linearGradient id="gemGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="bgGem" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Browser Frame -->
+  <rect width="640" height="360" rx="14" fill="url(#bgGem)" stroke="#334155" stroke-width="1.5"/>
+  <rect x="0" y="0" width="640" height="34" rx="14" fill="#1e293b"/>
+  <rect x="0" y="20" width="640" height="14" fill="#1e293b"/>
+  <circle cx="18" cy="17" r="5" fill="#ef4444"/>
+  <circle cx="34" cy="17" r="5" fill="#f59e0b"/>
+  <circle cx="50" cy="17" r="5" fill="#22c55e"/>
+  <rect x="74" y="7" width="440" height="20" rx="10" fill="#0f172a" stroke="#334155"/>
+  <text x="90" y="21" font-size="11" fill="#94a3b8">https://aistudio.google.com/apikey</text>
+
+  <!-- Left Sidebar -->
+  <rect x="0" y="34" width="144" height="326" fill="#111827"/>
+  <line x1="144" y1="34" x2="144" y2="360" stroke="#1f2937"/>
+  <text x="16" y="64" font-size="13" font-weight="800" fill="#38bdf8">Google AI Studio</text>
+  <text x="20" y="96" font-size="11" fill="#94a3b8">Dashboard</text>
+  <rect x="12" y="108" width="120" height="28" rx="7" fill="#38bdf8" fill-opacity="0.18" stroke="#38bdf8"/>
+  <text x="22" y="126" font-size="11" font-weight="700" fill="#7dd3fc">Get API key</text>
+  <text x="20" y="156" font-size="11" fill="#94a3b8">Signed in: Gmail</text>
+  <circle cx="132" cy="122" r="10" fill="#38bdf8"/>
+  <text x="132" y="126" font-size="11" font-weight="800" fill="#0f172a" text-anchor="middle">1</text>
+
+  <!-- Main Header + Create Key CTA -->
+  <text x="166" y="68" font-size="15" font-weight="700" fill="#f8fafc">API Keys</text>
+  <text x="166" y="85" font-size="11" fill="#94a3b8">Also unlocks Gemini Vector Embeddings for Hybrid RAG</text>
+
+  <rect x="466" y="50" width="154" height="30" rx="15" fill="url(#gemGrad)"/>
+  <text x="543" y="69" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">+ Create API key</text>
+  <circle cx="464" cy="52" r="10" fill="#6366f1"/>
+  <text x="464" y="56" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">2</text>
+
+  <!-- Project Step Card -->
+  <rect x="166" y="106" width="454" height="162" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="184" y="130" font-size="13" font-weight="700" fill="#f8fafc">Select or Create Cloud Project</text>
+  <rect x="184" y="144" width="418" height="34" rx="8" fill="#0f172a" stroke="#6366f1"/>
+  <text x="198" y="165" font-size="11.5" font-weight="600" fill="#c7d2fe">+ Create API key in new project (fastest for first-time setup)</text>
+
+  <text x="184" y="204" font-size="11" fill="#94a3b8">Generated Key (starts with AIza — copy &amp; paste into SYNTAX):</text>
+  <rect x="184" y="214" width="310" height="30" rx="7" fill="#090d16" stroke="#22c55e" stroke-width="1.4"/>
+  <text x="194" y="233" font-size="11.5" font-family="Consolas, monospace" fill="#4ade80">AIzaSyD4k••••••••••••9xRm</text>
+  <rect x="504" y="214" width="98" height="30" rx="15" fill="#16a34a"/>
+  <text x="553" y="233" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">Copy Key</text>
+  <circle cx="602" cy="214" r="10" fill="#22c55e"/>
+  <text x="602" y="218" font-size="11" font-weight="800" fill="#052e16" text-anchor="middle">3</text>
+
+  <!-- Step Summary Footer -->
+  <rect x="166" y="284" width="454" height="58" rx="10" fill="#111827" stroke="#334155"/>
+  <text x="182" y="305" font-size="11" font-weight="700" fill="#e2e8f0">Paste into SYNTAX -&gt; Auto-detects Gemini -&gt; Pick Model:</text>
+  <text x="182" y="325" font-size="11" fill="#7dd3fc">Default: gemini-flash-latest   |   Heavy: gemini-pro-latest</text>
+</svg>

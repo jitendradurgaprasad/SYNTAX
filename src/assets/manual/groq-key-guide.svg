@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif">
+  <defs>
+    <linearGradient id="groqGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+    <linearGradient id="bgDark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Browser Frame -->
+  <rect width="640" height="360" rx="14" fill="url(#bgDark)" stroke="#334155" stroke-width="1.5"/>
+  <rect x="0" y="0" width="640" height="34" rx="14" fill="#1e293b"/>
+  <rect x="0" y="20" width="640" height="14" fill="#1e293b"/>
+  <circle cx="18" cy="17" r="5" fill="#ef4444"/>
+  <circle cx="34" cy="17" r="5" fill="#f59e0b"/>
+  <circle cx="50" cy="17" r="5" fill="#22c55e"/>
+  <rect x="74" y="7" width="440" height="20" rx="10" fill="#0f172a" stroke="#334155"/>
+  <text x="90" y="21" font-size="11" fill="#94a3b8">https://console.groq.com/keys</text>
+
+  <!-- Left Sidebar -->
+  <rect x="0" y="34" width="136" height="326" fill="#111827"/>
+  <line x1="136" y1="34" x2="136" y2="360" stroke="#1f2937"/>
+  <text x="18" y="64" font-size="14" font-weight="800" fill="#f97316">groq</text>
+  <text x="54" y="64" font-size="11" font-weight="600" fill="#94a3b8">Cloud</text>
+  <rect x="12" y="84" width="112" height="26" rx="7" fill="transparent"/>
+  <text x="22" y="101" font-size="11" fill="#94a3b8">Playground</text>
+  <rect x="12" y="114" width="112" height="28" rx="7" fill="#f97316" fill-opacity="0.18" stroke="#f97316"/>
+  <text x="22" y="132" font-size="11" font-weight="700" fill="#fdba74">API Keys</text>
+  <text x="22" y="160" font-size="11" fill="#94a3b8">Docs &amp; Models</text>
+
+  <!-- Step 1 Badge -->
+  <circle cx="122" cy="128" r="10" fill="#f97316"/>
+  <text x="122" y="132" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">1</text>
+
+  <!-- Main Header + Create Key CTA -->
+  <text x="158" y="68" font-size="15" font-weight="700" fill="#f8fafc">API Keys</text>
+  <text x="158" y="85" font-size="11" fill="#94a3b8">Free tier · Instant tokens · No card required</text>
+
+  <rect x="478" y="50" width="142" height="30" rx="15" fill="url(#groqGrad)"/>
+  <text x="549" y="69" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">+ Create API Key</text>
+  <circle cx="476" cy="52" r="10" fill="#38bdf8"/>
+  <text x="476" y="56" font-size="11" font-weight="800" fill="#0f172a" text-anchor="middle">2</text>
+
+  <!-- Modal Mockup -->
+  <rect x="176" y="106" width="424" height="162" rx="12" fill="#1e293b" stroke="#6366f1" stroke-width="1.5"/>
+  <text x="196" y="130" font-size="13" font-weight="700" fill="#f8fafc">Create / Copy Your Groq Key</text>
+
+  <text x="196" y="152" font-size="11" fill="#94a3b8">Display Name (create multiple keys for rotation, e.g. Key 1, Key 2)</text>
+  <rect x="196" y="160" width="270" height="28" rx="7" fill="#0f172a" stroke="#334155"/>
+  <text x="206" y="178" font-size="11" fill="#e2e8f0">SYNTAX-Groq-1</text>
+  <rect x="476" y="160" width="104" height="28" rx="14" fill="#6366f1"/>
+  <text x="528" y="178" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">Submit</text>
+
+  <text x="196" y="210" font-size="11" fill="#94a3b8">Generated Secret Key (copy immediately—shown once):</text>
+  <rect x="196" y="218" width="290" height="30" rx="7" fill="#090d16" stroke="#22c55e" stroke-width="1.4"/>
+  <text x="206" y="237" font-size="11.5" font-family="Consolas, monospace" fill="#4ade80">gsk_9xK2••••••••••••7aQp</text>
+  <rect x="496" y="218" width="84" height="30" rx="15" fill="#16a34a"/>
+  <text x="538" y="237" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">Copy Key</text>
+  <circle cx="582" cy="218" r="10" fill="#22c55e"/>
+  <text x="582" y="222" font-size="11" font-weight="800" fill="#052e16" text-anchor="middle">3</text>
+
+  <!-- Step Summary Footer -->
+  <rect x="158" y="284" width="462" height="58" rx="10" fill="#111827" stroke="#334155"/>
+  <text x="174" y="305" font-size="11" font-weight="700" fill="#e2e8f0">Paste into SYNTAX -&gt; Auto-detects Groq -&gt; Pick Model:</text>
+  <text x="174" y="325" font-size="11" fill="#38bdf8">Recommended: qwen/qwen3.8-27b   |   Ultra-Fast: openai/gpt-oss-20b</text>
+</svg>

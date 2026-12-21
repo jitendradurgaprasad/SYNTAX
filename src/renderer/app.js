@@ -14,6 +14,8 @@ const pendingChats = new Map(); // chatId -> { baselineMsgCount, requestToken }
 let editingKeyId = null;
 let toastTimer = null;
 let animatingMessageId = null;
+let forceScrollToBottom = true;
+let activeRevealTimer = null;
 const expandedInspectorIds = new Set();
 let sessionMemoryExpanded = false;
 
@@ -308,6 +310,7 @@ function renderChats() {
       item.addEventListener('click', (e) => {
         if (e.target.closest('.icon-btn')) return;
         activeChatId = chat.id;
+        forceScrollToBottom = true;
         renderChats();
       });
       item.querySelector('.icon-btn').addEventListener('click', async () => {
@@ -370,8 +373,12 @@ function renderMarkdown(rawText) {
     const codeMatch = trimmed.match(/^@@CODEBLOCK_(\d+)@@$/);
     if (codeMatch) {
       const blk = codeBlocks[Number(codeMatch[1])];
+      const codeLinesHtml = blk.code
+        .split(/\r?\n/)
+        .map((ln) => `<span class="md-code-line">${escapeHtml(ln) || ' '}</span>`)
+        .join('');
       out.push(
-        `<div class="md-code-wrap"><div class="md-code-header"><span>${escapeHtml(blk.lang)}</span><button class="md-copy-btn" data-code="${escapeHtml(blk.code)}">Copy</button></div><pre><code>${escapeHtml(blk.code)}</code></pre></div>`
+        `<div class="md-code-wrap"><div class="md-code-header"><span>${escapeHtml(blk.lang)}</span><button class="md-copy-btn" data-code="${escapeHtml(blk.code)}">Copy</button></div><pre><code>${codeLinesHtml}</code></pre></div>`
       );
       i++;
       continue;
@@ -675,10 +682,47 @@ function createContextInspectorFooter(m) {
   return wrap;
 }
 
+function stopActiveLineReveal() {
+  if (activeRevealTimer) {
+    clearInterval(activeRevealTimer);
+    activeRevealTimer = null;
+  }
+}
+
+function startProgressiveLineReveal(msgEl, bodyEl) {
+  stopActiveLineReveal();
+  const bodyTargets = Array.from(
+    bodyEl.querySelectorAll('h1, h2, h3, h4, p, li, tr, blockquote, .md-code-header, .md-code-line, .md-math, hr')
+  );
+  const tailTargets = Array.from(msgEl.querySelectorAll(':scope > .rag-sources, :scope > .msg-footer'));
+  const targets = [...bodyTargets, ...tailTargets];
+  if (targets.length <= 1) return;
+
+  for (let i = 1; i < targets.length; i++) {
+    targets[i].classList.add('md-line-pending');
+  }
+  targets[0].classList.add('md-anim-line');
+
+  let cursor = 1;
+  // Reveal line-by-line rapidly downwards without forcing chat scroll
+  const perTick = Math.max(1, Math.ceil(targets.length / 48));
+  activeRevealTimer = setInterval(() => {
+    const end = Math.min(cursor + perTick, targets.length);
+    for (; cursor < end; cursor++) {
+      const node = targets[cursor];
+      node.classList.remove('md-line-pending');
+      node.classList.add('md-anim-line');
+    }
+    if (cursor >= targets.length) {
+      stopActiveLineReveal();
+    }
+  }, 18);
+}
+
 function renderActiveChatMessages() {
   const box = $('chatMessages');
   const chat = appState.chats.find((c) => c.id === activeChatId);
-  box.innerHTML = '';
+  const prevScrollTop = box.scrollTop;
 
   const targetId = chat?.id || activeChatId;
   const pendingEntry = targetId ? pendingChats.get(targetId) : null;
@@ -698,6 +742,20 @@ function renderActiveChatMessages() {
   }
 
   const stillPending = Boolean(targetId && pendingChats.has(targetId));
+  const renderSig = JSON.stringify({
+    chatId: targetId || null,
+    msgIds: msgs.map((m) => m.id || `${m.role}:${m.content?.length || 0}`),
+    stillPending,
+    sessionMemoryExpanded,
+    summarizedCount: chat?.summarizedCount || 0
+  });
+
+  if (box.dataset.renderSig === renderSig && !animatingMessageId && !forceScrollToBottom) {
+    return;
+  }
+  box.dataset.renderSig = renderSig;
+  stopActiveLineReveal();
+  box.innerHTML = '';
 
   if (!chat || msgs.length === 0) {
     if (!stillPending) {
@@ -715,23 +773,18 @@ function renderActiveChatMessages() {
     box.appendChild(memBanner);
   }
 
+  let revealPair = null;
   for (const m of msgs) {
     const el = document.createElement('div');
-    el.className = `msg ${m.role === 'user' ? 'user' : 'assistant'}`;
+    const shouldAnimate = Boolean(m.role === 'assistant' && m.id && m.id === animatingMessageId);
+    el.className = `msg ${m.role === 'user' ? 'user' : 'assistant'}${shouldAnimate ? ' msg-no-pop' : ''}`;
+    let bodyRef = null;
     if (m.role === 'user') {
       el.textContent = m.content;
     } else {
       const body = document.createElement('div');
       body.className = 'md-body';
       body.innerHTML = renderMarkdown(m.content);
-      if (m.id && m.id === animatingMessageId) {
-        const animTargets = body.querySelectorAll('h1, h2, h3, h4, p, li, tr, blockquote, .md-code-wrap, .md-math, hr');
-        animTargets.forEach((node, idx) => {
-          node.classList.add('md-anim-line');
-          node.style.animationDelay = `${Math.min(idx * 28, 950)}ms`;
-        });
-        animatingMessageId = null;
-      }
       body.querySelectorAll('.md-copy-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           navigator.clipboard?.writeText(btn.dataset.code || '');
@@ -740,6 +793,7 @@ function renderActiveChatMessages() {
         });
       });
       el.appendChild(body);
+      bodyRef = body;
     }
 
     if (m.role === 'assistant' && Array.isArray(m.sources) && m.sources.length > 0) {
@@ -759,6 +813,11 @@ function renderActiveChatMessages() {
       const footerEl = createContextInspectorFooter(m);
       if (footerEl) el.appendChild(footerEl);
     }
+
+    if (shouldAnimate && bodyRef) {
+      animatingMessageId = null;
+      revealPair = { el, bodyRef };
+    }
     box.appendChild(el);
   }
 
@@ -766,7 +825,17 @@ function renderActiveChatMessages() {
     box.appendChild(createKurtosisLoaderEl('SYNTAX is thinking…'));
   }
 
-  box.scrollTop = box.scrollHeight;
+  const shouldScrollForUserSend = Boolean(stillPending && latestMsg?.role === 'user');
+  if (forceScrollToBottom || shouldScrollForUserSend) {
+    forceScrollToBottom = false;
+    box.scrollTop = box.scrollHeight;
+  } else {
+    box.scrollTop = prevScrollTop;
+  }
+
+  if (revealPair) {
+    startProgressiveLineReveal(revealPair.el, revealPair.bodyRef);
+  }
 }
 
 async function handleStopChat(targetChatId = activeChatId) {
@@ -814,6 +883,7 @@ async function handleSendChat() {
       baselineMsgCount: (existingChat?.messages?.length || 0) + 1,
       requestToken
     });
+    forceScrollToBottom = true;
     renderChats();
 
     const res = await window.syntaxAPI.sendChatMessage({
@@ -1343,6 +1413,7 @@ $('gateAddBtn').addEventListener('click', async () => {
 $('newChatBtn').addEventListener('click', async () => {
   const chat = await window.syntaxAPI.createChat();
   activeChatId = chat.id;
+  forceScrollToBottom = true;
   renderChats();
   $('chatInput').focus();
 });
@@ -1493,6 +1564,7 @@ window.syntaxAPI.onStateChanged((next) => {
 
 window.syntaxAPI.onOpenNewChat((chat) => {
   activeChatId = chat.id;
+  forceScrollToBottom = true;
   setView('chat');
   renderChats();
   $('chatInput').focus();

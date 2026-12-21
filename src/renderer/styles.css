@@ -520,11 +520,16 @@ html, body {
   box-shadow: var(--shadow-sm);
 }
 
+.msg.no-pop,
+.msg-no-pop {
+  animation: none;
+}
+
 /* Line-by-line fast fade-in animation */
 @keyframes lineFadeIn {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(3px);
   }
   to {
     opacity: 1;
@@ -532,9 +537,16 @@ html, body {
   }
 }
 
+.md-line-pending {
+  display: none !important;
+}
+
 .md-anim-line {
-  opacity: 0;
-  animation: lineFadeIn 0.18s ease-out forwards;
+  animation: lineFadeIn 0.13s ease-out forwards;
+}
+
+.md-code-line {
+  display: block;
 }
 
 /* Formatted Markdown inside assistant messages */

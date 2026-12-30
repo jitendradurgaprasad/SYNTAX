@@ -736,14 +736,45 @@ html, body {
   font-weight: 600;
 }
 .md-math {
-  margin: 8px 0;
-  padding: 8px 12px;
-  background: rgba(56, 189, 248, 0.1);
-  border-radius: 8px;
-  font-family: Consolas, monospace;
-  font-size: 13px;
-  color: var(--accent-2);
+  margin: 10px 0;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.09), rgba(14, 165, 233, 0.09));
+  border: 1px solid rgba(14, 165, 233, 0.22);
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
   text-align: center;
+  line-height: 1.5;
+}
+
+.md-math-inline {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(99, 102, 241, 0.10);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.md-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 3px;
+  font-size: 0.88em;
+  line-height: 1.15;
+}
+
+.md-frac-num {
+  padding: 0 4px 2px;
+  border-bottom: 1px solid currentColor;
+}
+
+.md-frac-den {
+  padding: 2px 4px 0;
 }
 
 /* Kurtosis-shaped moving loading indicator */

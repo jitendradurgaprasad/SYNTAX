@@ -18,6 +18,7 @@ const { summarizeArchivedBatch, shouldRunSummaryBatch, parseSummaryResponse } = 
 const { evaluateRetrievalGate } = require('../src/main/retrievalGate');
 const { getHookPaths, resolveHookLaunchTarget, createHookController } = require('../src/main/hookRunner');
 const { isLikelyCode, CODING_LANGUAGES } = require('../src/main/codeUtils');
+const { renderMarkdown, formatMathToHtml } = require('../src/renderer/markdown');
 const { runHundredTurnEval } = require('./evalHarness');
 
 async function runTests() {
@@ -745,6 +746,34 @@ async function runTests() {
     } finally {
       if (fs.existsSync(tmpFile + '.cancel.json')) fs.unlinkSync(tmpFile + '.cancel.json');
     }
+
+    // 19. Clean Markdown & LaTeX-to-readable-HTML formatting (no raw \text{} or \( \) leaks)
+    const sampleOutput = [
+      '1. Samples processed (total training examples seen)',
+      '> \\text{Samples processed} = \\text{(# training rows per epoch)} \\times \\text{(# epochs)} >',
+      'Item | Value',
+      '---|---',
+      'Samples processed | \\(80 \\times 20 = 1{,}600\\) rows',
+      'Ratio | \\(\\frac{TP}{TP + FP}\\)',
+      'Cost note | Save $50 on $100 plan with `$PATH` or `\\text{code}`',
+      '```python',
+      'x = "\\\\text{keep_in_code}"',
+      '```'
+    ].join('\n');
+    const rendered = renderMarkdown(sampleOutput);
+    const nonCodeRendered = rendered
+      .replace(/<div class="md-code-wrap">[\s\S]*?<\/pre><\/div>/g, '')
+      .replace(/<code[\s\S]*?<\/code>/g, '');
+    assert.ok(!nonCodeRendered.includes('\\text{'), 'Should not leak raw \\text{} commands outside code');
+    assert.ok(!nonCodeRendered.includes('\\times'), 'Should not leak raw \\times outside code');
+    assert.ok(!nonCodeRendered.includes('1{,}600'), 'Should normalize {,} thousands separator');
+    assert.ok(rendered.includes('Samples processed = (# training rows per epoch) × (# epochs)'), rendered);
+    assert.ok(rendered.includes('80 × 20 = 1,600'), rendered);
+    assert.ok(rendered.includes('md-frac') && rendered.includes('TP + FP'), rendered);
+    assert.ok(rendered.includes('$50 on $100 plan'), 'Should preserve normal currency prose');
+    assert.ok(rendered.includes('<code class="md-inline">\\text{code}</code>'), 'Should preserve LaTeX inside inline code');
+    assert.ok(rendered.includes('md-code-line') && rendered.includes('keep_in_code'), 'Should preserve code block content');
+    assert.strictEqual(formatMathToHtml('x^{2} + w_{i}'), 'x<sup>2</sup> + w<sub>i</sub>');
 
     console.log('All SYNTAX store, RAG, & multi-key router tests passed!');
   } finally {

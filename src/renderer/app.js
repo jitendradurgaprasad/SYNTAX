@@ -327,143 +327,15 @@ function renderChats() {
 }
 
 function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  return window.SyntaxMarkdown.escapeHtml(str);
 }
 
 function formatInlineMd(escapedLine) {
-  return escapedLine
-    .replace(/`([^`]+)`/g, '<code class="md-inline">$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  return window.SyntaxMarkdown.formatInlineMd(escapedLine);
 }
 
 function renderMarkdown(rawText) {
-  const codeBlocks = [];
-  let text = String(rawText || '').replace(/```([a-zA-Z0-9_+-]*)\r?\n([\s\S]*?)```/g, (_, lang, code) => {
-    const idx = codeBlocks.length;
-    codeBlocks.push({ lang: lang || 'code', code: code.replace(/\r?\n$/, '') });
-    return `\n@@CODEBLOCK_${idx}@@\n`;
-  });
-
-  // Extract \[ ... \] or $$ ... $$ display formulas
-  const mathBlocks = [];
-  text = text.replace(/\\\[([\s\S]*?)\\\]|\$\$([\s\S]*?)\$\$/g, (_, a, b) => {
-    const idx = mathBlocks.length;
-    mathBlocks.push((a || b || '').trim());
-    return `\n@@MATHBLOCK_${idx}@@\n`;
-  });
-
-  const lines = text.split(/\r?\n/);
-  const out = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-    const trimmed = line.trim();
-
-    if (!trimmed) {
-      i++;
-      continue;
-    }
-
-    const codeMatch = trimmed.match(/^@@CODEBLOCK_(\d+)@@$/);
-    if (codeMatch) {
-      const blk = codeBlocks[Number(codeMatch[1])];
-      const codeLinesHtml = blk.code
-        .split(/\r?\n/)
-        .map((ln) => `<span class="md-code-line">${escapeHtml(ln) || ' '}</span>`)
-        .join('');
-      out.push(
-        `<div class="md-code-wrap"><div class="md-code-header"><span>${escapeHtml(blk.lang)}</span><button class="md-copy-btn" data-code="${escapeHtml(blk.code)}">Copy</button></div><pre><code>${codeLinesHtml}</code></pre></div>`
-      );
-      i++;
-      continue;
-    }
-
-    const mathMatch = trimmed.match(/^@@MATHBLOCK_(\d+)@@$/);
-    if (mathMatch) {
-      out.push(`<div class="md-math">${escapeHtml(mathBlocks[Number(mathMatch[1])])}</div>`);
-      i++;
-      continue;
-    }
-
-    if (/^---+$/.test(trimmed)) {
-      out.push('<hr />');
-      i++;
-      continue;
-    }
-
-    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
-    if (headingMatch) {
-      const lvl = headingMatch[1].length;
-      out.push(`<h${lvl}>${formatInlineMd(escapeHtml(headingMatch[2]))}</h${lvl}>`);
-      i++;
-      continue;
-    }
-
-    if (trimmed.startsWith('>')) {
-      const quoteLines = [];
-      while (i < lines.length && lines[i].trim().startsWith('>')) {
-        quoteLines.push(formatInlineMd(escapeHtml(lines[i].trim().replace(/^>\s?/, ''))));
-        i++;
-      }
-      out.push(`<blockquote>${quoteLines.join('<br />')}</blockquote>`);
-      continue;
-    }
-
-    // Markdown table
-    if (trimmed.startsWith('|') && i + 1 < lines.length && /^\s*\|[\s:-]+\|/.test(lines[i + 1])) {
-      const parseRow = (rowStr) =>
-        rowStr
-          .trim()
-          .replace(/^\|/, '')
-          .replace(/\|$/, '')
-          .split('|')
-          .map((c) => formatInlineMd(escapeHtml(c.trim())));
-      const headers = parseRow(trimmed);
-      i += 2; // skip header + separator
-      const rows = [];
-      while (i < lines.length && lines[i].trim().startsWith('|')) {
-        rows.push(parseRow(lines[i]));
-        i++;
-      }
-      const thHtml = headers.map((h) => `<th>${h}</th>`).join('');
-      const trHtml = rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('');
-      out.push(`<table><thead><tr>${thHtml}</tr></thead><tbody>${trHtml}</tbody></table>`);
-      continue;
-    }
-
-    // Unordered list
-    if (/^[-*•]\s+/.test(trimmed)) {
-      const items = [];
-      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
-        items.push(`<li>${formatInlineMd(escapeHtml(lines[i].trim().replace(/^[-*•]\s+/, '')))}</li>`);
-        i++;
-      }
-      out.push(`<ul>${items.join('')}</ul>`);
-      continue;
-    }
-
-    // Ordered list
-    if (/^\d+\.\s+/.test(trimmed)) {
-      const items = [];
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        items.push(`<li>${formatInlineMd(escapeHtml(lines[i].trim().replace(/^\d+\.\s+/, '')))}</li>`);
-        i++;
-      }
-      out.push(`<ol>${items.join('')}</ol>`);
-      continue;
-    }
-
-    out.push(`<p>${formatInlineMd(escapeHtml(trimmed))}</p>`);
-    i++;
-  }
-
-  return out.join('');
+  return window.SyntaxMarkdown.renderMarkdown(rawText);
 }
 
 function createKurtosisLoaderEl(label = 'SYNTAX is generating…') {
